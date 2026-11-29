@@ -42,7 +42,7 @@ When the child comes back Home, a hand that is still resting on a world has to m
 
 Inside the worlds, every control is a jelly bubble. Hold a hand over a bubble while a rainbow ring fills around it, **pinch** on it, or just tap it. A camera pinch counts as a tap everywhere, so it boops bunnies, launches snacks and pops music bubbles too. After a bubble fires, the hand has to leave before that bubble can fire again, so nothing repeats by accident. The **house** bubble, top-left, goes back Home (hold 1.5 seconds, or pinch).
 
-Every world shows a star jar with a points counter beside it. Filling the jar plays a fanfare with confetti.
+Every world shows a star jar with a points counter beside it. Filling the jar plays a fanfare with confetti and earns that world's **sticker**; Home shows each world's stickers (the sticker book).
 
 | World | Camera | Touch / mouse | Keys (for testing) |
 |---|---|---|---|
@@ -52,6 +52,7 @@ Every world shows a star jar with a points counter beside it. Filling the jar pl
 | **Hungry Monster** (new) | Touch a snack and it flies into the monster's mouth. Open your own mouth wide and the monster copies you and slurps up nearby snacks | Tap snacks. Hold the mouth bubble to slurp | 1 (hold) |
 | **Firefly Hop** | Swoop a hand upward to flap. Opening your mouth, blinking or tapping work too | Tap anywhere | Space |
 | **Cloud Glider** | Move your hand left or right to steer (or tilt your head). Make a fist or nod for a rainbow boost. Wave or shake your head for a star-magnet barrel roll | Pointer position steers, and the boost and spin bubbles appear | ←/→, W, S |
+| **Breathing Bubbles** (new) | A calm-down world: breathe in while the ring grows, then breathe out gently with your mouth open to blow a bubble. Long, slow breaths make big bubbles | Press and hold while the ring shrinks | 1 (hold) |
 | **Bubble Symphony** | Pop bubbles with any fingertip. Open your mouth wide to blow bubbles. Smile to grow flowers. Raise your eyebrows to change hats | Tap bubbles. A moon buddy wears the hats, and the mouth, smile and brows bubbles do the face magic | 1 (hold), 2 (hold), 3 |
 
 ### Sky Painter tools
@@ -73,13 +74,15 @@ Press and **hold** the small lock button in the bottom-right corner for 1.5 seco
 - **Sound** on/off and **Volume**.
 - **Camera mirror**: how visible the child is inside the world, from 0% (hidden) to 100%. Bubble Symphony raises it to at least 60% so hats line up with the child's head, unless it's set to 0%.
 - **Play with**: *Camera + touch* or *Touch / mouse only*. Touch-only turns the camera off completely.
+- **Play time**: no limit, or 10 minutes to an hour. When time is up the portal winds down to a sleepy moon with a lullaby, and nothing can be started until a grown-up gives more time (**Give 10 more minutes**) or changes the limit. The count survives a reload in the same tab.
+- **Clear the sticker book** (asks twice).
 - **Leave the portal**: a link back to the host app (see `data-exit-url` below).
 
-Only these four settings are saved, in `localStorage` on this device.
+Only these settings and the sticker counts are saved, in `localStorage` on this device.
 
 ## Integrating with another web app
 
-**As a separate route (simplest).** Copy the `wonderland/` folder into your static or public directory, for example `public/wonderland/` in Vite, Next.js or CRA, and link to `/wonderland/`. The portal uses only relative URLs, so it works under any path.
+**As a separate route (simplest).** Copy the `wonderland/` folder into your static or public directory (it is self-contained: `js/shared/` holds the code AETHERIA also uses), for example `public/wonderland/` in Vite, Next.js or CRA, and link to `/wonderland/`. The portal uses only relative URLs, so it works under any path.
 
 - Set `<body data-exit-url="…">` in `wonderland/index.html` to your app's route (same origin). Remove the attribute to hide the "Leave the portal" link.
 - Before navigating to the portal, stop any camera stream your app holds. Some browsers won't hand the camera to a second user. AETHERIA's `enterKidsRealm()` in `js/main.js` shows how.
@@ -114,7 +117,8 @@ wonderland/
   js/fx/                  glow sprite cache, pooled particles, world (sky, islands, clouds, fireflies, mirror)
   js/ui/                  jelly bubble + rainbow dwell ring, icons, characters, props (stamps, vehicles, hats),
                           coach (onboarding silhouettes), hud (tracking badges, star jar), cursors, grown-up panel, title
-  js/modes/               gate, hub (Home: an accessible HTML page), painter, boop, basket, monster, firefly, glider, symphony
+  js/modes/               gate, hub (Home: an accessible HTML page), painter, boop, basket, monster, firefly, glider, symphony, breathe, rest (time limit)
+  js/shared/              shared with AETHERIA: head gestures (nod / shake), vision kit (MediaPipe loading), quality governor
 ```
 
 How the main pieces work:

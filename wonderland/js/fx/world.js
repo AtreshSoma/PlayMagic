@@ -21,6 +21,7 @@ const PALETTES = {
   boop:     ['#0d2338', '#1d5a6a', '#4fb36a', '#c8ff8a'],
   basket:   ['#2a1040', '#7a3570', '#f08a5a', '#ffd27a'],
   monster:  ['#1a0b3a', '#4b1f7a', '#c25aa8', '#ffb3f0'],
+  breathe:  ['#0a1030', '#1c2a5e', '#3a5f9a', '#bfe6ff'],
 };
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;

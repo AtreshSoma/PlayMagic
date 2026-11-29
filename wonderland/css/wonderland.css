@@ -381,3 +381,16 @@ body[data-scene="hub"] #home { opacity: 1; visibility: visible; pointer-events: 
 .home-main { margin-bottom: 30px; }
 @media (max-width: 900px) { .home-credit { position: static; justify-content: center; margin-top: 4px; } }
 @media (max-width: 560px) { .w-back span { display: none; } .w-back { padding: 10px 12px; } }
+
+/* sticker book: earned stickers on the world cards and in the detail panel */
+.card-stickers { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border-radius: 99px; font: 700 12px/1.2 var(--font); color: #3a2a00; background: linear-gradient(180deg, #fff2a0, #f2c43a); box-shadow: 0 2px 10px rgba(255, 210, 80, .35); }
+.det-stickers { margin: 4px 0 0; font: 700 14px/1.2 var(--font); color: #ffe27a; }
+.card { position: relative; }
+
+/* grown-up panel: play-time row and buttons */
+#pp-time { font: inherit; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.08); color: inherit; border: 1px solid rgba(255,255,255,.2); }
+.pp-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; }
+.pp-btn { font: inherit; padding: 9px 14px; border-radius: 99px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: inherit; cursor: pointer; }
+.pp-btn:hover { background: rgba(255,255,255,.18); }
+.pp-btn.pp-quiet { opacity: .75; }
+.pp-btn:focus-visible, #pp-time:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }

@@ -80,9 +80,24 @@
 
       <p id="pp-cam-status" class="pp-status" aria-live="polite"></p>
 
+      <section class="pp-row">
+        <div class="pp-label">
+          <label for="pp-time">Play time</label>
+          <span class="pp-hint">After this long the portal gently winds down to a sleepy rest. <output id="pp-time-out" for="pp-time"></output></span>
+        </div>
+        <select id="pp-time">
+          <option value="0">No limit</option><option value="10">10 minutes</option><option value="15">15 minutes</option>
+          <option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option>
+        </select>
+      </section>
+      <div class="pp-row pp-actions">
+        <button id="pp-more" type="button" class="pp-btn">Give 10 more minutes</button>
+        <button id="pp-stickers" type="button" class="pp-btn pp-quiet">Clear the sticker book</button>
+      </div>
+
       <p class="pp-privacy">
         Privacy: hand and face tracking runs entirely in this browser. Camera images are never recorded,
-        stored or sent anywhere. Only these settings are saved, on this device.
+        stored or sent anywhere. Only these settings and the sticker counts are saved, on this device.
       </p>
 
       <details class="pp-keys">

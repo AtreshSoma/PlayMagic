@@ -38,6 +38,8 @@ const WORLDS = [
     how: ['Move your hand left and right to steer', 'Make a fist to zoom · wave to spin'], howTouch: ['Move the mouse, or ← →, to steer', 'Tap the corner bubbles to zoom and spin'] },
   { id: 'symphony', hue: 195, icon: icon.bubbles, name: 'Bubble Symphony', blurb: 'Pop bubbles to make music', needs: 'Hands + face',
     how: ['Touch the bubbles to play notes', 'Open your mouth for bubbles · smile for flowers'], howTouch: ['Tap the bubbles to play notes', 'Hold the face bubbles for magic'] },
+  { id: 'breathe', hue: 210, icon: icon.breatheIcon, name: 'Breathing Bubbles', blurb: 'Slow, calm breaths blow big bubbles', needs: 'Your mouth', fresh: true,
+    how: ['Breathe in while the ring grows', 'Breathe out gently with your mouth open to blow a bubble'], howTouch: ['Breathe in while the ring grows', 'Press and hold while the ring shrinks to blow a bubble'] },
 ];
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -99,6 +101,7 @@ export class HubMode {
           <div class="det-art"><canvas aria-hidden="true"></canvas><span class="det-new" hidden>New</span></div>
           <div class="det-body">
             <p class="det-kicker"></p>
+            <p class="det-stickers" hidden></p>
             <h2 id="w-name" class="det-name"></h2>
             <p class="det-blurb"></p>
             <ol class="det-steps" aria-label="How to play"></ol>
@@ -118,6 +121,7 @@ export class HubMode {
               <canvas class="card-art" aria-hidden="true"></canvas>
               <span class="card-name">${esc(w.name)}</span>
               <span class="card-meta" id="w-${w.id}-d">${esc(w.blurb)}</span>
+              <span class="card-stickers" hidden></span>
               ${w.fresh ? '<span class="card-new">New</span>' : ''}
             </div>`).join('')}
           </div>
@@ -128,7 +132,7 @@ export class HubMode {
     const q = (s) => el.querySelector(s);
     this.shell = q('.home-shell'); this.grid = q('.grid'); this.detail = q('.detail');
     this.art = q('.det-art canvas'); this.artCtx = this.art.getContext('2d');
-    this.d = { kicker: q('.det-kicker'), name: q('.det-name'), blurb: q('.det-blurb'), steps: q('.det-steps'), isNew: q('.det-new'), hint: q('.det-hint'), altK: q('.det-alt-k'), altV: q('.det-alt-v') };
+    this.d = { stickers: q('.det-stickers'), kicker: q('.det-kicker'), name: q('.det-name'), blurb: q('.det-blurb'), steps: q('.det-steps'), isNew: q('.det-new'), hint: q('.det-hint'), altK: q('.det-alt-k'), altV: q('.det-alt-v') };
     this.play = q('.btn-play'); this.chip = q('.cam-chip');
     this.cards = [...el.querySelectorAll('.card')].map((c, i) => ({ el: c, i, w: WORLDS[i], art: c.querySelector('canvas'), ctx: null }));
 
@@ -218,6 +222,10 @@ export class HubMode {
     }
     this.detail.style.setProperty('--hue', w.hue);
     d.kicker.textContent = w.needs;
+    // sticker book: one sticker per full star jar in this world
+    const n = app.stickers?.count(w.id) || 0;
+    d.stickers.hidden = !n; d.stickers.textContent = `★ ${n} sticker${n === 1 ? '' : 's'}`;
+    for (const c of this.cards) { const k = app.stickers?.count(c.w.id) || 0, b = c.el.querySelector('.card-stickers'); b.hidden = !k; b.textContent = `★ ${k}`; }
     d.name.textContent = w.name;
     d.blurb.textContent = w.blurb;
     d.isNew.hidden = !w.fresh;
