@@ -108,7 +108,11 @@ export class Feedback {
         app.zoom = clamp(app.zoom * e.factor, 0.6, 1.8);
         this.zoomTick();
         break;
-      case 'cmd':
+      case 'cmd': {
+        // During live play, letter hotkeys belong to the game (Beat Bloom's K pad used to open
+        // the Kids Realm mid-song). Esc, M and ? still work; the dock is always available.
+        const sc = app.scenes.current;
+        if (sc?.isGame && sc.state === 'play' && !['back', 'mute', 'help', 'confirm'].includes(e.name)) break;
         if (e.name === 'grimoire') A.toggleGrimoire();
         else if (e.name === 'hall') A.toggleHall();
         else if (e.name === 'settings') A.toggleSettings();
@@ -119,6 +123,7 @@ export class Feedback {
         else if (e.name === 'kids') A.enterKidsRealm();
         else if (e.name === 'help') A.toggleHelp();
         break;
+      }
     }
   }
 
