@@ -49,6 +49,11 @@ export class KeeperGame extends GameBase {
     return { x: this.headX, y: app.H * 0.38, r: 70 };
   }
 
+  /** The head a dark meteor landing at (x, y) is judged against (Duo: the nearest player). */
+  headNear() { return this.head(); }
+  /** Head markers to draw (Duo: one per player). */
+  headMarkers() { return [this.head()]; }
+
   spawn() {
     const W = app.W, H = app.H, elapsed = this.duration - this.time, roll = Math.random();
     const kind = roll < Math.min(0.28, 0.1 + elapsed * 0.003) ? 'dark' : roll > 0.93 ? 'gold' : 'comet';
@@ -81,7 +86,7 @@ export class KeeperGame extends GameBase {
       if (c.done || c.t < c.T) continue;
       c.done = true;
       if (c.kind === 'dark') {
-        const h = this.head();
+        const h = this.headNear(c.tx, c.ty);
         if (dist(h.x, h.y, c.tx, c.ty) < h.r + 20 && elapsed < 8) { this.breakCombo(); app.audio.boom(0.5); app.fx.text(c.tx, c.ty - 90, 'Move away from the dark ones!', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 700 }); }
         else if (dist(h.x, h.y, c.tx, c.ty) < h.r + 20) { this.loseLife(c.tx, c.ty - 60); app.audio.boom(0.7); app.fx.text(c.tx, c.ty - 90, 'Dodge the dark ones!', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 700 }); }
         else { this.score += 30 * this.mult; this.hit(); app.fx.text(c.tx, c.ty, `Dodged! +${30 * this.mult}`, { color: '#c9a8ff', size: 18 }); app.audio.whoosh(1); }
@@ -124,9 +129,11 @@ export class KeeperGame extends GameBase {
     }
     ctx.restore();
     // head marker (dark meteors aim here)
-    const h = this.head(), danger = this.comets.some((c) => c.kind === 'dark' && !c.done);
-    ctx.save(); ctx.strokeStyle = rgba(danger ? '#c9a8ff' : '#ffffff', danger ? 0.6 + 0.3 * Math.sin(t * 10) : 0.18); ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
-    ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke(); ctx.restore();
+    const danger = this.comets.some((c) => c.kind === 'dark' && !c.done);
+    for (const h of this.headMarkers()) {
+      ctx.save(); ctx.strokeStyle = rgba(danger ? '#c9a8ff' : '#ffffff', danger ? 0.6 + 0.3 * Math.sin(t * 10) : 0.18); ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke(); ctx.restore();
+    }
     // comets: target ring brightens as impact nears; comet grows from deep space
     for (const c of this.comets) {
       const p = clamp(c.t / c.T), e = p * p;

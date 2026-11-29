@@ -16,7 +16,7 @@
 import { app } from '../core/app.js';
 import { GameBase, HUD_SUB_Y } from './base.js';
 import { glowText } from '../ui/draw.js';
-import { TAU, rand, clamp, dist, rgba, alphaFor, angleWrap } from '../core/util.js';
+import { TAU, rand, clamp, dist, rgba, alphaFor, angleWrap, withSeed } from '../core/util.js';
 
 const MAX_BOUNCES = 10;
 const CHARGE_TIME = 0.45;   // seconds of beam contact to shatter a prism
@@ -55,6 +55,8 @@ export class LightMirrorGame extends GameBase {
 
   // ------------------------------------------------------------------ layout
   layout() {
+    // Daily Challenge: the same layouts for every player today
+    if (app.daily?.game === 'lightmirror' && !this.seeding) { this.seeding = true; try { return withSeed(app.daily.seed + this.level * 7919, () => this.layout()); } finally { this.seeding = false; } }
     const W = app.W, H = app.H, L = this.level;
     const top = 165, bottom = H - 140, margin = 90;
     const edge = L === 0 ? 0 : Math.floor(rand(4));

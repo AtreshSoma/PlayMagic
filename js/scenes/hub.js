@@ -23,6 +23,7 @@
 import { app } from '../core/app.js';
 import { CATALOG, GROUPS, GROUP_LABEL } from '../games/catalog.js';
 import { drawCue } from '../ui/signifiers.js';
+import { today, liveStreak } from '../core/daily.js';
 import { TAU, rgba, fmt } from '../core/util.js';
 
 const DWELL = 1.2;  // seconds a camera hand rests on a game (or Play) to start it
@@ -86,6 +87,7 @@ export class HubScene {
             <h2 id="lib-title" class="lib-title">Games <span class="lib-count"></span></h2>
             <div class="filters" role="toolbar" aria-label="Filter games">${GROUPS.map((g) => `<button type="button" class="chip" data-act="filter" data-filter="${g.id}" aria-pressed="false">${esc(g.label)}</button>`).join('')}</div>
           </div>
+          <button type="button" class="daily-btn" data-act="daily"><span class="daily-star" aria-hidden="true">★</span><span class="daily-txt"></span></button>
           <div class="grid" role="listbox" aria-labelledby="lib-title">${CATALOG.map((g, i) => `
             <div class="card" role="option" id="card-${g.id}" data-i="${i}" aria-selected="false" tabindex="-1" style="--acc:${g.accent}" aria-describedby="card-${g.id}-m card-${g.id}-b">
               <canvas class="card-art" aria-hidden="true"></canvas><i class="card-ring" aria-hidden="true"></i>
@@ -110,6 +112,7 @@ export class HubScene {
       altK: q('.det-alt-k'), altV: q('.det-alt-v'),
     };
     this.playBtn = q('.btn-play'); this.camBtn = q('.btn-cam'); this.count = q('.lib-count');
+    this.dailyBtn = q('.daily-btn'); this.dailyTxt = q('.daily-txt');
     this.buttons = [...el.querySelectorAll('button[data-act]')];
     this.cards = [...el.querySelectorAll('.card')].map((c, i) => ({ el: c, i, g: CATALOG[i], art: c.querySelector('canvas') }));
 
@@ -166,6 +169,8 @@ export class HubScene {
   enter() {
     if (!this.built) this.build();
     this.t = 0; app.zoom = 1;
+    app.daily = null; // a daily run ends when you come Home
+    this.renderDaily();
     app.hud.hint('');
     const last = CATALOG.findIndex((g) => g.id === app.store.data.lastGame);
     this.sel = last >= 0 ? last : 0;
@@ -205,6 +210,22 @@ export class HubScene {
     const el = this.cards[i].el;
     if (focus) el.focus({ preventScroll: true });
     if (scroll) el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  /** The Daily Challenge banner: today's game, its target, and your star streak. */
+  renderDaily() {
+    const c = today(), d = app.store.data.daily, done = d.day === c.day && d.done, streak = liveStreak(d, c.day);
+    this.dailyBtn.style.setProperty('--acc', c.accent);
+    this.dailyBtn.classList.toggle('done', done);
+    this.dailyTxt.innerHTML = `<b>Daily challenge · ${esc(c.name)}</b><small>${done ? 'Today\u2019s star earned ✓' : `Score ${fmt(c.target)} to earn today\u2019s star`}${streak ? ` · ${streak}-day streak` : ''}</small>`;
+    this.dailyBtn.setAttribute('aria-label', `Daily challenge: ${c.name}. ${done ? 'Star earned today.' : `Score ${c.target} to earn today's star.`}${streak ? ` ${streak}-day streak.` : ''}`);
+  }
+
+  startDaily() {
+    const c = today(), i = CATALOG.findIndex((g) => g.id === c.game);
+    if (i < 0) return;
+    app.daily = c;
+    this.start(i);
   }
 
   /** Start game i (remembered as the one to preview next time). */
@@ -263,6 +284,7 @@ export class HubScene {
     const k = b.dataset.act;
     app.audio.click();
     if (k === 'play') this.play();
+    else if (k === 'daily') this.startDaily();
     else if (k === 'help') app.actions.toggleHelp();
     else if (k === 'camera') app.actions.toggleCamera();
     else if (k === 'filter') this.applyFilter(b.dataset.filter);

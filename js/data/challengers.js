@@ -22,7 +22,7 @@ export const CHALLENGERS = [
 // run measured for that game, and every other spirit keeps the same skill profile below it.
 // (Before, all games were derived from Weaver's numbers: a first-place Rally or a decent Beat
 // run ranked #1 at once, while other boards were out of reach.)
-const TOP = { lightmirror: 6200, gate: 4200, starcatcher: 3400, slice: 4600, runner: 6800, beat: 52000, rails: 7400, kingdom: 3600, rally: 8600, keeper: 4800, echo: 3200 };
+const TOP = { lightmirror: 6200, gate: 4200, starcatcher: 3400, slice: 4600, runner: 6800, beat: 52000, rails: 7400, kingdom: 3600, rally: 8600, keeper: 4800, echo: 3200, keeperduo: 6400, archer: 3000 };
 const W0 = CHALLENGERS[0].scores.weaver, E0 = CHALLENGERS[0].scores.echoes;
 for (const c of CHALLENGERS) {
   const skill = 0.7 * (c.scores.weaver / W0) + 0.3 * (c.scores.echoes / E0); // 1 for the top spirit

@@ -649,3 +649,18 @@ body[data-scene="hub"] #toast { top: auto; bottom: 100px; }
    switch to slightly more opaque flat fills. */
 body.q-saver *, body.q-saver *::before, body.q-saver *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 body.q-saver .glass, body.q-saver .overlay .panel, body.q-saver .dock-inner, body.q-saver .pill { background-color: rgba(12, 10, 36, 0.86); }
+
+/* Daily Challenge banner (Home, above the game list) */
+.daily-btn {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 12px; padding: 10px 14px;
+  border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--acc, var(--accent)) 45%, transparent);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--acc, var(--accent)) 22%, transparent), rgba(255,255,255,.03));
+  color: var(--ink); font: inherit; text-align: left; cursor: none; transition: transform .2s var(--ease-out), border-color .2s ease;
+}
+.daily-btn.hover { transform: translateY(-1px); border-color: var(--acc, var(--accent)); }
+.daily-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.daily-star { font-size: 22px; color: #ffe27a; text-shadow: 0 0 14px rgba(255, 226, 122, .6); }
+.daily-btn.done .daily-star { color: #fff6c8; }
+.daily-txt { display: flex; flex-direction: column; gap: 2px; }
+.daily-txt b { font-size: 14px; font-weight: 600; }
+.daily-txt small { font-size: 12px; color: var(--ink-dim); }

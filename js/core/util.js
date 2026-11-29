@@ -7,9 +7,25 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const invLerp = (a, b, v) => clamp((v - a) / (b - a));
 export const smoothstep = (a, b, v) => { const t = invLerp(a, b, v); return t * t * (3 - 2 * t); };
 export const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
-export const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+/** Random source for rand / pick: Math.random, or a seeded stream inside withSeed(). */
+let _rng = Math.random;
+export const rand = (a = 1, b) => (b === undefined ? _rng() * a : a + _rng() * (b - a));
 export const randRange = (r) => (Array.isArray(r) ? rand(r[0], r[1]) : r);
-export const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+export const pick = (arr) => arr[(_rng() * arr.length) | 0];
+
+/** Small fast seeded PRNG (mulberry32). */
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/**
+ * Run `fn` with rand / pick drawing from a seeded stream (e.g. the Daily Challenge layout,
+ * identical for everyone that day). Synchronous code only; Math.random is left untouched.
+ */
+export function withSeed(seed, fn) {
+  const prev = _rng; _rng = seeded(seed);
+  try { return fn(); } finally { _rng = prev; }
+}
 export const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t), 3);
 export const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 export const easeOutBack = (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };

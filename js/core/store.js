@@ -23,8 +23,8 @@ const dayKey = (d = new Date()) =>
 const defaults = () => ({
   version: 1,
   profile: { name: randomName(), title: 0, emblem: 0 },
-  settings: { theme: 'astral', intensity: 1, mirror: 'ethereal', volume: 0.7, muted: false, swapWinks: false, quality: 'auto', mainHand: 'right' },
-  best: { weaver: 0, constellations: 0, echoes: 0, lightmirror: 0, gate: 0, starcatcher: 0, sculptor: 0, orchestra: 0, slice: 0, runner: 0, beat: 0, rails: 0, kingdom: 0, rally: 0, keeper: 0, echo: 0 },
+  settings: { theme: 'astral', intensity: 1, mirror: 'ethereal', volume: 0.7, muted: false, swapWinks: false, quality: 'auto', mainHand: 'right', visionEngine: 'main' },
+  best: { weaver: 0, constellations: 0, echoes: 0, lightmirror: 0, gate: 0, starcatcher: 0, sculptor: 0, orchestra: 0, slice: 0, runner: 0, beat: 0, rails: 0, kingdom: 0, rally: 0, keeper: 0, echo: 0, keeperduo: 0, archer: 0 },
   history: [],
   totals: { runes: 0, games: 0, orbs: 0, spirits: 0, stars: 0 },
   bestCombo: 0,
@@ -34,6 +34,8 @@ const defaults = () => ({
   initiated: false,
   helpSeen: false,
   lastGame: 'rails',
+  puppetsMet: [],
+  daily: { day: -1, best: 0, done: false, streak: 0, lastDay: -99 },
 });
 
 function merge(base, src) {

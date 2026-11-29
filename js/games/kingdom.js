@@ -18,7 +18,7 @@ import { app } from '../core/app.js';
 import { GameBase, HUD_SUB_Y } from './base.js';
 import { drawLumo } from './lumo.js';
 import { glowText, roundRect } from '../ui/draw.js';
-import { TAU, rand, pick, clamp, rgba, approach } from '../core/util.js';
+import { TAU, rand, pick, clamp, rgba, approach, withSeed } from '../core/util.js';
 
 const ROWS = 14;
 const AIR = 0, GROUND = 1, BRICK = 2, CRYSTAL = 3, USED = 4, TOWER = 5, CLOUD = 6;
@@ -137,7 +137,8 @@ export class KingdomGame extends GameBase {
   reset() { this.level = 0; this.coinsGot = 0; this.startLevel(); }
 
   startLevel() {
-    this.L = generate(this.level);
+    // Daily Challenge: the same worlds for every player today
+    this.L = app.daily?.game === 'kingdom' ? withSeed(app.daily.seed + this.level, () => generate(this.level)) : generate(this.level);
     this.enemies = this.L.enemies.map((e) => ({ ...e, vx: -1.6, dead: 0, w: 0.8, h: 0.8 }));
     this.items = []; this.sparks = []; this.pops = [];
     this.p = { x: 3, y: 9.5, vx: 0, vy: 0, w: 0.72, h: 0.85, ground: false, jumps: 0, dir: 1, big: false, wand: false, inv: 0, sq: 1, coyote: 0, buffer: 0 };

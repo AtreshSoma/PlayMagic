@@ -340,6 +340,27 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel * 0.05, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.7);
     o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + dur);
   }
+  /** Synthesised drum kit: kick · snare · hat · tom · crash (vel 0..1). */
+  drum(kind, vel = 0.7, pan = 0, when = 0) {
+    if (!this.ready) return;
+    const t = this.now + when, out = this._out(pan, kind === 'crash' ? 0.5 : 0.18);
+    if (kind === 'kick') {
+      this._osc('sine', 150, t, 0.45, 0.9 * vel, out, 0.002, 42);
+      this._noise(t, 0.03, { type: 'lowpass', f0: 1200, f1: 300, q: 0.7, peak: 0.12 * vel, attack: 0.001, out });
+    } else if (kind === 'snare') {
+      this._osc('triangle', 220, t, 0.14, 0.3 * vel, out, 0.002, 140);
+      this._noise(t, 0.22, { type: 'highpass', f0: 1800, f1: 1200, q: 0.6, peak: 0.32 * vel, attack: 0.001, out });
+    } else if (kind === 'hat') {
+      this._noise(t, 0.07, { type: 'highpass', f0: 8000, f1: 9500, q: 0.8, peak: 0.16 * vel, attack: 0.001, out });
+    } else if (kind === 'tom') {
+      this._osc('sine', 190, t, 0.35, 0.55 * vel, out, 0.002, 95);
+      this._osc('triangle', 380, t, 0.12, 0.08 * vel, out, 0.002, 190);
+    } else if (kind === 'crash') {
+      this._noise(t, 1.4, { type: 'highpass', f0: 5200, f1: 3800, q: 0.5, peak: 0.2 * vel, attack: 0.002, out });
+      this._noise(t, 0.9, { type: 'bandpass', f0: 7000, f1: 4000, q: 1.2, peak: 0.08 * vel, attack: 0.002, out });
+    }
+  }
+
   /** Lower the ambient pad (0 = silent, 1 = normal), e.g. while an instrument plays. */
   duckPad(level = 1) {
     if (!this.ready || !this.padOut) return;

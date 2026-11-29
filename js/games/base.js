@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { rankFor } from '../data/challengers.js';
+import { recordDaily } from '../core/daily.js';
 import { GAMES } from './catalog.js';
 import { drawOrb, glassPanel, glowText, drawCredit } from '../ui/draw.js';
 import { drawCue, drawKey, CUE_FOR_ICON } from '../ui/signifiers.js';
@@ -136,7 +137,7 @@ export class GameBase {
     const inp = app.input, need = this.trackNeeds;
     if (!need || app.mode !== 'camera') { this.trackPaused = false; return false; }
     const other = app.t - inp.fb.lastMove < 2 || app.t - (inp.fb.lastKey ?? -99) < 3 || inp.fb.down;
-    const seen = need === 'hand' ? inp.cameraHandsPresent : need === 'face' ? inp.face.present : inp.cameraHandsPresent || inp.face.present;
+    const seen = need === 'hand' ? inp.cameraHandsPresent : need === 'face' ? inp.face.present || inp.pose.present : inp.cameraHandsPresent || inp.face.present || inp.pose.present;
     const ok = seen || other;
     if (!this.trackPaused) {
       this.lostT = ok ? 0 : this.lostT + dt;
@@ -168,6 +169,12 @@ export class GameBase {
     this.state = 'results'; this.stateT = 0;
     const r = app.store.recordScore(this.id, this.score, { combo: this.bestCombo });
     this.result = { ...r, rank: rankFor(this.id, this.score) };
+    // Daily Challenge run: count it toward today's star
+    if (app.daily?.game === this.id) {
+      this.result.daily = recordDaily(app.store.data.daily, app.daily, this.score);
+      app.store.save();
+      if (this.result.daily.earned) { app.audio.victory(); app.fx.text(app.W / 2, app.H * 0.2, 'Daily star earned! ★', { color: '#ffe27a', size: 30, dur: 2 }); }
+    }
     if (r.isBest && this.score > 0) { app.audio.victory(); app.fx.flash(this.accent, 0.4); }
     else app.audio.select();
     app.bloom = 0;
@@ -276,7 +283,10 @@ export class GameBase {
     const line2 = r.isBest && this.score > 0 ? 'NEW PERSONAL BEST' : `Personal best ${fmt(Math.max(r.prev, this.score))}`;
     glowText(ctx, line2, W / 2, y + 152, { size: r.isBest ? 13 : 16, font: 'Inter', weight: 600, spacing: r.isBest ? 3 : 0, alpha: a, color: r.isBest ? acc : '#fff', blur: 0 });
     glowText(ctx, `#${r.rank} among the Rival Spirits  ·  best combo ${this.bestCombo}`, W / 2, y + 184, { size: 15, font: 'Inter', weight: 400, alpha: a * 0.75, blur: 0 });
-    if (this.resultExtra) glowText(ctx, this.resultExtra(), W / 2, y + 210, { size: 14, font: 'Inter', weight: 400, alpha: a * 0.65, blur: 0 });
+    if (r.daily) {
+      const d = r.daily, txt = d.earned ? `★ DAILY STAR EARNED · ${d.streak}-day streak` : d.done ? `★ Today's star is yours · best ${fmt(d.best)}` : `Daily target ${fmt(d.target)} · today's best ${fmt(d.best)}`;
+      glowText(ctx, txt, W / 2, y + 212, { size: 13, font: 'Inter', weight: 700, spacing: 1, alpha: a, color: d.done ? '#ffe27a' : '#ffffff', blur: d.earned ? 10 : 0, glow: '#ffe27a' });
+    } else if (this.resultExtra) glowText(ctx, this.resultExtra(), W / 2, y + 210, { size: 14, font: 'Inter', weight: 400, alpha: a * 0.65, blur: 0 });
     if (this.credit) drawCredit(ctx, this.credit, x + pw - 22, y + ph - 14, { size: 17, alpha: a * 0.8, align: 'right' });
     if (this.againSt) {
       drawOrb(ctx, W / 2 - 110, H / 2 + 70, 32, this.againSt, { glyph: '↻', label: 'Play again', glyphSize: 26, color: acc });
