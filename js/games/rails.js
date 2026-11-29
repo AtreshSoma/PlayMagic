@@ -12,6 +12,9 @@
 // Three lights; a crash costs one, with a moment of invulnerability after.
 //
 // A 1.2 s calibration ("stand tall in the middle") learns where you stand.
+// With the camera, the Pose Landmarker (a small extra download, loaded the first time
+// Neon Rails opens) tracks your shoulders for true full-body play; until it is ready,
+// or if it can't load, the head stands in for the body.
 // Fallbacks so anyone can play: hand swipes (camera), ← → ↑ ↓ / A D W S /
 // Space keys, or swipe with the mouse / a finger.
 // ---------------------------------------------------------------------------
@@ -44,12 +47,24 @@ export class RailsGame extends GameBase {
         : { icon: 'swipe', html: '<b>← →</b> switch lines · <b>↑</b> jump · <b>↓</b> slide<small>Or swipe with the mouse / a finger</small>' };
   }
 
+  /** Ask the vision engine for the pose model; once it is running the face model can rest. */
+  get needs() { return { pose: true, face: app.vision?.poseState !== 'ready' }; }
+
+  enter() { super.enter(); if (app.mode === 'camera') app.vision?.ensurePose(); }
+
+  /** The body source: shoulders from the pose model when available, else the face. */
+  bodySource() {
+    const inp = app.input;
+    if (app.vision?.poseState === 'ready' && (inp.pose.present || !inp.face.present)) return ['pose', inp.pose];
+    return ['face', inp.face];
+  }
+
   get useBody() { return app.mode === 'camera' && (this.body.state === 'ready' || this.body.state === 'calibrating'); }
 
   reset() {
     this.lane = 0; this.x = 0; this.jumpT = 0; this.slideT = 0; this.inv = 0;
     this.speed = 0.55; this.dist = 0; this.coins = 0; this.objs = []; this.spawnZ = 0.3; this.road = 0;
-    this.board = 0; this.magnet = 0; this.hitFlash = 0; this.runT = 0; this.drag = null; this.bodyLane = 0;
+    this.board = 0; this.magnet = 0; this.hitFlash = 0; this.runT = 0; this.drag = null; this.bodyLane = 0; this.bodySrc = null;
     this.body.reset();
     this.buildings = Array.from({ length: 16 }, (_, i) => this.newBuilding(i / 16));
   }
@@ -78,7 +93,10 @@ export class RailsGame extends GameBase {
 
   readInput(dt) {
     const inp = app.input, fb = inp.fb;
-    this.body.update(dt, inp.face);
+    const [src, point] = this.bodySource();
+    // switching between head and shoulders moves the reference point: learn it again
+    if (src !== this.bodySrc) { if (this.bodySrc && this.body.state !== 'none') this.body.calibrate(); this.bodySrc = src; }
+    this.body.update(dt, point);
     if (this.body.state === 'ready') {
       // Apply the body lane only when the BODY changes lane, so keys and hand swipes still work
       // in camera mode (they used to be snapped back to the body lane on the very next frame).

@@ -39,6 +39,7 @@ import { Dock } from './ui/dock.js';
 import { GesturePill } from './ui/pill.js';
 import { Snapshots } from './ui/snapshot.js';
 import { Help } from './ui/help.js';
+import { QualityGovernor } from '../wonderland/js/shared/governor.js';
 
 const $ = (id) => document.getElementById(id);
 /** Route of the self-contained kids' portal (see wonderland/README.md). */
@@ -192,9 +193,9 @@ const QUALITY = [
   { name: 'Balanced', dpr: 1.4, tap: 0.75, fx: 0.72 },
   { name: 'Battery saver', dpr: 1.1, tap: 0.55, fx: 0.5 },
 ];
-const governor = { level: 0, ema: 16.7, slowT: 0, fastT: 0, coolT: 0 };
+const governor = new QualityGovernor({ steps: QUALITY.length, onChange: (level) => applyQuality(level) });
 function applyQuality(level, announce = false) {
-  governor.level = level;
+  governor.set(level);
   const q = QUALITY[level];
   app.qualityScale = q.tap; app.fxScale = q.fx; app.qualityName = q.name;
   document.body.classList.toggle('q-saver', level === QUALITY.length - 1);
@@ -204,12 +205,7 @@ function applyQuality(level, announce = false) {
 function govern(dtMs) {
   const mode = store.data.settings.quality || 'auto';
   if (mode !== 'auto') return;
-  governor.ema += (Math.min(dtMs, 60) - governor.ema) * 0.05;
-  governor.coolT = Math.max(0, governor.coolT - dtMs / 1000);
-  if (governor.coolT > 0 || document.hidden) return;
-  if (governor.ema > 21) { governor.slowT += dtMs / 1000; governor.fastT = 0; } else if (governor.ema < 14) { governor.fastT += dtMs / 1000; governor.slowT = 0; } else { governor.slowT = governor.fastT = 0; }
-  if (governor.slowT > 2.5 && governor.level < QUALITY.length - 1) { applyQuality(governor.level + 1); governor.slowT = 0; governor.coolT = 6; }
-  else if (governor.fastT > 8 && governor.level > 0) { applyQuality(governor.level - 1); governor.fastT = 0; governor.coolT = 6; }
+  governor.update(dtMs);
 }
 app.setQuality = (mode) => {
   store.setting('quality', mode);

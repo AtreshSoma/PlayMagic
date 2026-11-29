@@ -35,6 +35,7 @@ export class Settings {
         ${tile('tutorial', 'Replay tutorial', 'The 15-second introduction', false)}
         ${tile('reset-magic', 'Forget found magic', 'Rediscover every spell', false)}
         ${tile('swap-winks', 'Swap wink sides', s.swapWinks ? 'On: left and right winks are swapped' : 'If left and right winks feel reversed', !!s.swapWinks)}
+        ${tile('vision-engine', `Vision engine: ${s.visionEngine === 'worker' ? 'Background thread' : 'Main thread'}`, s.visionEngine === 'worker' ? 'Hand and face tracking run in a worker (smoother on busy devices)' : 'Try Background thread if play stutters (experimental)', s.visionEngine === 'worker')}
         ${tile('main-hand', `Main hand: ${s.mainHand === 'left' ? 'Left' : 'Right'}`, 'With both hands up, the pointer follows this one', false)}
       </div>
     </div>`;
@@ -68,6 +69,11 @@ export class Settings {
       if (v.v) { app.audio.setVolume(v.v); app.store.setting('volume', v.v); }
     } else if (kind === 'tutorial') { app.overlays.close(); return app.scenes.go('initiation'); }
     else if (kind === 'swap-winks') { app.store.setting('swapWinks', !app.store.data.settings.swapWinks); }
+    else if (kind === 'vision-engine') {
+      app.store.setting('visionEngine', app.store.data.settings.visionEngine === 'worker' ? 'main' : 'worker');
+      // reopen the camera on the chosen engine (the models are rebuilt there)
+      if (app.mode === 'camera') { app.vision?.stop(); app.vision = null; app.mode = 'fallback'; app.mirror.active = false; app.actions.startCamera((m) => app.hud.toast(m, '◉', 4000)).then((ok) => ok && app.hud.toast(app.store.data.settings.visionEngine === 'worker' ? 'Tracking now runs in the background' : 'Tracking now runs on the main thread', '◉', 2400)); }
+    }
     else if (kind === 'main-hand') { app.store.setting('mainHand', app.store.data.settings.mainHand === 'left' ? 'right' : 'left'); }
     else if (kind === 'reset-magic') { app.store.data.discovered = []; app.store.save(); app.hud.toast('Every magic is waiting to be found again', '✦'); }
     this.render();

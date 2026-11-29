@@ -10,35 +10,22 @@
 // camera data never leaves the device either way.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
+import { MP_CDN, MP_MODELS, VisionError, withTimeout as kitTimeout, cameraErrorCode, createLandmarker, CAMERA_CONSTRAINTS } from '../shared/vision-kit.js';
 
-const VERSION = '0.10.14';
-const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
-const MODELS = 'https://storage.googleapis.com/mediapipe-models';
-const REMOTE = {
-  lib: `${CDN}/vision_bundle.mjs`,
-  wasm: `${CDN}/wasm`,
-  hand: `${MODELS}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
-  face: `${MODELS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
+export { VisionError };
+const withTimeout = (p) => kitTimeout(p, undefined, 'slow', 'The hand and face helpers are taking too long to load.');
+
+const REMOTE = { lib: `${MP_CDN}/vision_bundle.mjs`, wasm: `${MP_CDN}/wasm`, hand: MP_MODELS.hand, face: MP_MODELS.face };
+
+/** Plain, grown-up wording (only the grown-up panel shows these). */
+const MSG = {
+  denied: 'Camera permission was declined.',
+  missing: 'No camera was found.',
+  busy: 'The camera is being used by another app.',
 };
-
-export class VisionError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
-
-/** A slow or stalled download gives up after this long; touch and the mouse keep working. */
-const LOAD_TIMEOUT = 25000;
-function withTimeout(p, ms = LOAD_TIMEOUT) {
-  let timer;
-  const t = new Promise((_, rej) => { timer = setTimeout(() => rej(new VisionError('slow', 'The hand and face helpers are taking too long to load.')), ms); });
-  return Promise.race([p, t]).finally(() => clearTimeout(timer));
-}
-
 function cameraError(err) {
-  const n = err && err.name;
-  if (n === 'NotAllowedError' || n === 'SecurityError') return new VisionError('denied', 'Camera permission was declined.');
-  if (n === 'NotFoundError' || n === 'OverconstrainedError') return new VisionError('missing', 'No camera was found.');
-  if (n === 'NotReadableError' || n === 'AbortError') return new VisionError('busy', 'The camera is being used by another app.');
-  return new VisionError('unknown', `The camera could not start (${n || err}).`);
+  const code = cameraErrorCode(err);
+  return new VisionError(code, MSG[code] || `The camera could not start (${(err && err.name) || err}).`);
 }
 
 /** Prefer self-hosted files in ./vendor/mediapipe/ when they exist. */
@@ -76,10 +63,7 @@ export class Vision {
 
     const srcP = resolveSources();
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
-        audio: false,
-      });
+      this.stream = await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS);
     } catch (e) { throw cameraError(e); }
 
     const v = this.video;
@@ -101,20 +85,17 @@ export class Vision {
     onStage('models');
 
     const fileset = await withTimeout(lib.FilesetResolver.forVisionTasks(src.wasm));
-    const make = async (Task, opts) => {
-      try { return await Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); }
-      catch { return Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); }
-    };
+    const make = (Task, opts) => createLandmarker(Task, fileset, opts);
     // Kid-tuned: slightly lower confidences so small hands are picked up quickly.
-    this.hands = await withTimeout(make(lib.HandLandmarker, {
+    this.hands = await make(lib.HandLandmarker, {
       baseOptions: { modelAssetPath: src.hand }, runningMode: 'VIDEO', numHands: 2,
       minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    }));
-    this.face = await withTimeout(make(lib.FaceLandmarker, {
+    });
+    this.face = await make(lib.FaceLandmarker, {
       baseOptions: { modelAssetPath: src.face }, runningMode: 'VIDEO', numFaces: 1,
       outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
       minFaceDetectionConfidence: 0.45, minFacePresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    }));
+    });
     this.ready = true;
   }
 

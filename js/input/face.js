@@ -14,6 +14,7 @@
 import { mapper } from './mapper.js';
 import { alphaFor, clamp } from '../core/util.js';
 import { TUNE } from './tuning.js';
+import { HeadGestures } from '../../wonderland/js/shared/head-gestures.js';
 
 export class FaceTracker {
   constructor() {
@@ -33,8 +34,7 @@ export class FaceTracker {
     this.openBase = { L: 0.1, R: 0.1 };
     this.vals = { smile: 0, mouth: 0, brows: 0, browDown: 0, squint: 0, puff: 0 };
     this.head = { since: 0, neutral: null, yaw: 0, pitch: 0, slowNoseY: 0 };
-    this.nod = { armed: false, dir: 0, t0: 0, last: -10 };
-    this.shake = { side: 0, flips: [], last: -10 };
+    this.gestures = new HeadGestures({ nodAmp: TUNE.nodAmp, nodWindow: TUNE.nodWindow, nodCooldown: TUNE.nodCooldown, shakeAmp: TUNE.shakeAmp });
     this.closures = [];
   }
 
@@ -179,29 +179,6 @@ export class FaceTracker {
     f.yaw = H.yaw - n.yaw;
     f.pitch = (H.pitch - n.pitch) + 0.5 * (nose.y - H.slowNoseY) / axLen;
     if (calibrating) return;
-    this._nod(f.pitch, t, events);
-    this._shake(f.yaw, t, events);
-  }
-
-  /** Down-and-up (or up-and-down) within ~1 s. Holding the head down is not a nod. */
-  _nod(p, t, events) {
-    // A deliberate dip (beyond TUNE.nodAmp) that comes back quickly. A quick glance down at the
-    // keyboard used to clear the old 0.05 threshold and fire a "yes" / jump.
-    const s = this.nod, A = TUNE.nodAmp, sg = Math.sign(p);
-    if (!s.armed) {
-      if (Math.abs(p) > A) { s.armed = true; s.dir = sg; s.t0 = t; }
-    } else if (Math.abs(p) < A * 0.4 || sg === -s.dir) {
-      if (t - s.t0 < TUNE.nodWindow && t - s.last > TUNE.nodCooldown && t - this.shake.last > 0.8) { s.last = t; events.push({ type: 'nod' }); }
-      s.armed = false;
-    } else if (t - s.t0 > 1.3) s.armed = false;
-  }
-
-  /** Left-right-left: two side-to-side reversals within 1.1 s. */
-  _shake(y, t, events) {
-    const s = this.shake, A = TUNE.shakeAmp;
-    const side = y > A ? 1 : y < -A ? -1 : 0;
-    if (side && side !== s.side) { if (s.side) s.flips.push(t); s.side = side; }
-    while (s.flips.length && t - s.flips[0] > 1.1) s.flips.shift();
-    if (s.flips.length >= 2 && t - s.last > 1.1) { s.last = t; s.flips.length = 0; events.push({ type: 'shake' }); }
+    for (const type of this.gestures.update(f.pitch, f.yaw, t)) events.push({ type });
   }
 }

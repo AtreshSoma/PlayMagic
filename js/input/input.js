@@ -7,6 +7,7 @@ import { app } from '../core/app.js';
 import { HandTracker, makeHand } from './hands.js';
 import { FaceTracker } from './face.js';
 import { Fallback } from './fallback.js';
+import { mapper } from './mapper.js';
 import { RuneCaster } from './runes.js';
 import { GestureClassifier } from './gestures.js';
 import { alphaFor, dist } from '../core/util.js';
@@ -32,6 +33,11 @@ export class Input {
     this.on = { smile: false, mouth: false, brows: false };
     this.twoHand = { active: false, ratio: 1, d0: 0, ax: 0, ay: 0, bx: 0, by: 0 };
     this.motion = 0;
+    // Full-body point from the optional Pose Landmarker (Neon Rails): shoulder centre + a
+    // face-width-sized scale, so BodyMotion reads it exactly like the face.
+    this.pose = { present: false, x: 0, y: 0, width: 0, lastSeen: -10, stamp: 0 };
+    // Every hand / face the camera sees (two-player mode reads these).
+    this.palms = []; this.heads = [];
   }
 
   has(type) { for (const e of this.events) if (e.type === type) return true; return false; }
@@ -46,7 +52,10 @@ export class Input {
     if (v && v.ready) {
       this.handTracker.update(v.handResult, v.handStamp, dt, t, ev);
       this.faceTracker.update(v.faceResult, v.faceStamp, dt, t, ev);
-    } else this.faceTracker.update(null, 0, dt, t, ev); // lets a face expire after the camera turns off
+      this._pose(v, t);
+      this._crowd(v);
+    } else { this.faceTracker.update(null, 0, dt, t, ev); this.palms.length = 0; this.heads.length = 0; } // lets a face expire after the camera turns off
+    if (t - this.pose.lastSeen > 0.5) this.pose.present = false;
     this.handTracker.frame(dt, t, ev);
     this._mouse(dt, t, ev);
     this._choosePrimary(t);
@@ -57,6 +66,37 @@ export class Input {
     else this.rune.update(this.primary, dt, t, ev);
     this.gest.update(dt, t, ev);
     this.motion += ((this.primary ? Math.min(1, this.primary.speed / 1500) : 0) - this.motion) * alphaFor(dt, 0.5);
+  }
+
+  _pose(v, t) {
+    const P = this.pose;
+    if (!v.poseResult || v.poseStamp === P.stamp) return;
+    P.stamp = v.poseStamp;
+    const L = v.poseResult.landmarks?.[0];
+    if (!L || (L[11].visibility ?? 1) < 0.5 || (L[12].visibility ?? 1) < 0.5) return;
+    const a = mapper.toScreen(L[11].x, L[11].y), b = mapper.toScreen(L[12].x, L[12].y);
+    P.x = (a.x + b.x) / 2; P.y = (a.y + b.y) / 2;
+    P.width = Math.hypot(a.x - b.x, a.y - b.y) / 2.4; // shoulders ≈ 2.4 face widths
+    P.present = true; P.lastSeen = t;
+  }
+
+  /** Palms and heads of everyone in view (beyond the two tracked hands / one face). */
+  _crowd(v) {
+    if (v.handStamp !== this._crowdH) {
+      this._crowdH = v.handStamp;
+      this.palms = (v.handResult?.landmarks || []).map((L) => {
+        let x = 0, y = 0;
+        for (const i of [0, 5, 9, 17]) { const p = mapper.toScreen(L[i].x, L[i].y); x += p.x / 4; y += p.y / 4; }
+        return { x, y };
+      });
+    }
+    if (v.faceStamp !== this._crowdF) {
+      this._crowdF = v.faceStamp;
+      this.heads = (v.faceResult?.faceLandmarks || []).map((L) => {
+        const n = mapper.toScreen(L[1].x, L[1].y), l = mapper.toScreen(L[234].x, L[234].y), r = mapper.toScreen(L[454].x, L[454].y);
+        return { x: n.x, y: n.y, width: Math.hypot(l.x - r.x, l.y - r.y) };
+      });
+    }
   }
 
   /** The mouse acts as a virtual hand. */
