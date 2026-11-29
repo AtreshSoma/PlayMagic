@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { TAU, rand, randRange, pick, hexToRgb, alphaFor } from '../core/util.js';
+import { ParticleGL } from './particles-gl.js';
 
 const CAP = 4500;
 export const KIND = { DUST: 0, EMBER: 1, SPORE: 2, SHARD: 3, AMBIENT: 4, SPARK: 5 };
@@ -21,6 +22,8 @@ export class Particles {
     this.sprites = []; this.spriteIndex = new Map();
     this.forces = [];
     this.chromaA = this.sprite('#ff3ad0'); this.chromaB = this.sprite('#3ae8ff');
+    // GPU path (one instanced draw + bloom); null until first use, false if unavailable
+    this.gl = undefined;
   }
 
   /** Cached 64px glow sprite for a colour; returns its index. */
@@ -160,22 +163,28 @@ export class Particles {
     }
   }
 
+  /** Per-particle look: alpha (with twinkle / flicker) and half-size in px. */
+  _look(i, t) {
+    const p = this.life[i] / this.max[i], kind = this.kind[i];
+    let a = this.alpha[i] * Math.min(1, (1 - p) * 10) * Math.min(1, p * 2.5);
+    if (kind === KIND.DUST || kind === KIND.AMBIENT) a *= 0.6 + 0.4 * Math.sin(t * 5 + this.seed[i]);
+    else if (kind === KIND.EMBER) a *= 0.7 + 0.3 * Math.sin(t * 22 + this.seed[i]);
+    return [a, this.size[i] * (kind === KIND.EMBER ? 0.4 + 0.6 * p : 1) * 2];
+  }
+
   draw(ctx) {
-    const t = app.t, sprites = this.sprites;
+    const t = app.t;
+    if (app.particlesGL !== false && this._drawGL(ctx, t)) return;
+    const sprites = this.sprites;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < this.n; i++) {
-      const p = this.life[i] / this.max[i];
-      const kind = this.kind[i];
-      let a = this.alpha[i] * Math.min(1, (1 - p) * 10) * Math.min(1, p * 2.5);
-      if (kind === KIND.DUST || kind === KIND.AMBIENT) a *= 0.6 + 0.4 * Math.sin(t * 5 + this.seed[i]);
-      else if (kind === KIND.EMBER) a *= 0.7 + 0.3 * Math.sin(t * 22 + this.seed[i]);
+      const [a, s] = this._look(i, t);
       if (a < 0.01) continue;
-      const s = this.size[i] * (kind === KIND.EMBER ? 0.4 + 0.6 * p : 1) * 2;
       const x = this.x[i], y = this.y[i];
       ctx.globalAlpha = a;
       ctx.drawImage(sprites[this.spr[i]], x - s, y - s, s * 2, s * 2);
-      if (kind === KIND.SHARD) { // chromatic aberration ghosts trailing the velocity
+      if (this.kind[i] === KIND.SHARD) { // chromatic aberration ghosts trailing the velocity
         const ox = this.vx[i] * 0.025, oy = this.vy[i] * 0.025;
         ctx.globalAlpha = a * 0.55;
         ctx.drawImage(sprites[this.chromaA], x - ox - s, y - oy - s, s * 2, s * 2);
@@ -183,6 +192,35 @@ export class Particles {
       }
     }
     ctx.restore();
+  }
+
+  /** WebGL path: all particles in one instanced draw (plus bloom on High quality). */
+  _drawGL(ctx, t) {
+    if (this.gl === undefined) this.gl = new ParticleGL();
+    if (!this.gl.ok || this.sprites.length > 256) return false; // the atlas holds 256 colours
+    if (this.n === 0) return true;
+    const fill = (d) => {
+      let k = 0;
+      for (let i = 0; i < this.n; i++) {
+        const [a, s] = this._look(i, t);
+        if (a < 0.01) continue;
+        const x = this.x[i], y = this.y[i];
+        d[k++] = x; d[k++] = y; d[k++] = s; d[k++] = a; d[k++] = this.spr[i];
+        if (this.kind[i] === KIND.SHARD) {
+          const ox = this.vx[i] * 0.025, oy = this.vy[i] * 0.025;
+          d[k++] = x - ox; d[k++] = y - oy; d[k++] = s; d[k++] = a * 0.55; d[k++] = this.chromaA;
+          d[k++] = x + ox; d[k++] = y + oy; d[k++] = s; d[k++] = a * 0.55; d[k++] = this.chromaB;
+        }
+      }
+      return k / 5;
+    };
+    const bloom = (app.fxScale ?? 1) >= 1 && app.bloomFx !== false;
+    if (!this.gl.render(app.W, app.H, app.dpr || 1, this.sprites, fill, bloom)) return false;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(this.gl.canvas, 0, 0, app.W, app.H); // keeps the current transform (screen shake)
+    ctx.restore();
+    return true;
   }
 
   /** Pull particles toward a point for a moment (used by "levitate" visuals etc.). */
