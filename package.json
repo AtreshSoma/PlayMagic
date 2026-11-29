@@ -4,7 +4,8 @@
   "type": "module",
   "description": "AETHERIA and the Wonderland Portal: gesture games for the browser (no build step, no dependencies).",
   "scripts": {
-    "test": "node --test tests/",
-    "serve": "npx serve ."
+    "test": "node --test tests/*.test.js",
+    "serve": "npx serve .",
+    "e2e": "node tests/e2e/smoke.mjs"
   }
 }

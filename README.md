@@ -75,6 +75,7 @@ Motion games (new):
 - **Neon Rails** (full-body runner): dash along three rail lines through a neon city. **Step left/right** to switch lines and dodge trains, **jump** over low barriers, **crouch** to slide under high bars. A 1.2-second calibration learns where you stand, and a small body panel shows how the camera reads you. Collect coins (every 50 raises the multiplier), Hoverboards (shield + double score) and Coin Magnets. Without a camera: ← → ↑ ↓ / Space, or swipe with the mouse or a finger.
 - **Sky Kingdom** (platformer): guide Lumo across floating sky islands to the rainbow gate. Your hand is an **air joystick** (right of centre runs right; an on-screen ring shows it), **flick up** to jump (again in the air to double jump). Stomp Grumbles, bump crystal blocks for coins, Star Seeds (grow big) and Spark Wands (✌ throws sparks). Each world gets longer. Keys: ← → run, ↑ / Space jump, P spark.
 - **Nebula Rally** (kart racer): three laps against five rivals on a neon space track. Hold **both hands like a steering wheel** and turn them (the on-screen wheel turns with you). The kart accelerates by itself; pinch or ✌ uses items (Comet Boost, Star Shield, Spark). Keys: ← → steer, Space item.
+- **Comet Keeper Duo** (two-player co-op): Comet Keeper for two people side by side. The camera tracks four hands and two faces; every palm blocks, dark meteors aim at either player, and the team shares five lights.
 - **Comet Keeper** (block and dodge): put a palm on each glowing ring as its comet lands, use both hands for golden comets, and move your head out of the way of dark meteors. The first 8 seconds are a warm-up: misses show a hint instead of costing a light.
 
 New, fast and easy to pick up:
@@ -88,6 +89,9 @@ Also on Home:
 - **Light Mirror**: your raised hands are mirror blades; tilt them to bounce a laser into crystal prisms. Each layout adds fixed crystals and dark absorbers. Pinch to pin a mirror. Mouse: scroll or Q/E to turn, click to pin.
 - **Gesture Gate**: make the gesture on each token (open palm, peace, fist, thumbs up, smile, open mouth) before it reaches the portal. Speed adapts to the player. Without a camera, tap the pose pad or press H P F T 1 2.
 - **Star Catcher**: tilt your head (or open your palm on that side, or wink) to catch stars in the left and right baskets; open your mouth wide to shield your crystal from meteors. Keys Z / X / Space, or tap a side.
+- **Star Archer** (bow and arrow): pinch, pull back and let go to loose arrows of light at drifting lanterns; or hold one hand up as the bow and pinch-pull with the other. Arrows arc and drift with the wind. Mouse: press, drag back, release.
+- **Air Drums** (studio): strike down through five glowing drums (harder hits play louder); nod or press G for a backing groove. Keys A S Space L ;.
+- **Shadow Puppets** (theatre): your hands cast shadows on a lantern-lit wall, and hand shapes call six animal spirits out of the dark.
 - **Pose Echo** (memory): the well shows a sequence of poses (open palm, peace, fist, thumbs up; smile and open mouth join later); echo it back in order. Each round adds a pose; a wrong pose costs a light. Mouse: tap the stones or press H P F T.
 - **Gravity Sculptor** (sandbox): pinch to grow planets, flick to launch them into orbit; a held fist is a black hole, a held open palm a supernova, a peace sign freezes time. Close your eyes for about a second (or press Space twice) to clear the sky; an **Undo** orb (or U) brings it back for 6 seconds.
 - **Cosmic Orchestra** (free play): left hand chords, right hand melody, open mouth swells the sound, nod for a beat.
@@ -95,7 +99,9 @@ Also on Home:
 
 No game needs a gesture held for long or any winking. Gaze Constellations and Echoes of the Face were retired because their controls were tiring; their code is kept in `js/games/retired/`.
 
-Settings holds the element (Astral, Ember, Tide, Void), effect strength, mirror view (full, glowing outline or none), sound level, visual quality, tutorial replay, wink-side swap and **Main hand** (which hand the pointer follows when both are up). Scores, streaks, found magic and your name and emblem are saved in the browser, and the Leaderboard can save a PNG card of your results.
+**Daily Challenge**: a banner on Home picks one game a day (the same for everyone; Sky Kingdom and Light Mirror also use the day's seed for their layouts). Beat the target score to earn the day's star and build a star streak.
+
+Settings holds the element (Astral, Ember, Tide, Void), effect strength, mirror view (full, glowing outline or none), sound level, visual quality, tutorial replay, wink-side swap, **Main hand** and **Vision engine** (Main thread, or Background thread: hand and face tracking run in a Web Worker so inference never steals a frame; experimental) (which hand the pointer follows when both are up). Scores, streaks, found magic and your name and emblem are saved in the browser, and the Leaderboard can save a PNG card of your results.
 
 ## Kids Realm: Wonderland Portal
 
@@ -124,13 +130,15 @@ js/games/             catalog (metadata) + registry (classes), base (onboarding/
                       orchestra, sculptor, starcatcher, weaver · lumo.js (shared mascot art)
                       (retired/ holds the old constellations and echoes games plus the gaze tracker, not loaded)
 js/data/              challengers, constellations
+js/core/daily.js      Daily Challenge (game of the day, target, star streak)
+wonderland/js/shared/ code shared by both apps: head gestures (nod / shake), vision kit (MediaPipe loading), quality governor
 ```
 
 - **Unified input.** Camera and fallback emit the same per-frame state and the same event list, so every feature works without a camera. Scenes read `app.input.events` each frame, and pose-matching games read `app.input.gest.has('peace')` and similar.
 - **Adding a game.** Write a `GameBase` subclass in `js/games/`, add its metadata to `games/catalog.js` and its class to `games/registry.js`. The Home card (give it a `group` and `needs`), scene registration and (if `scored`) leaderboard tab appear automatically. Set `cues` for the 3-second onboarding and `allow` flags to opt out of global gesture effects.
 - **Smoothing.** The camera cursor uses a One-Euro filter (`OneEuro2`): steady at rest, very little lag in motion. Every recognition threshold lives in one table, `js/input/tuning.js`. Pinch and expressions use hysteresis and debounce. Expressions are baseline-corrected against your resting face.
-- **Performance.** Inference runs only on new video frames and throttles itself when slow. The tapestry renders at reduced resolution. Particles are a structure-of-arrays pool with cached glow sprites. Glowing text is rendered once into cached sprites (canvas shadow blur is expensive), and game icons are pre-rendered. The hand / mouse pointer draws on its own canvas above the HTML layer, so it is never hidden behind a panel. An **adaptive quality governor** watches frame time and steps resolution and particle density between High, Balanced and Battery saver (Settings → Visual quality: Auto / High / Battery saver). Wonderland has the same governor for its canvas resolution.
-- **Body motion.** `js/input/body.js` turns the face landmarks into full-body moves (lean/lane, jump, duck) against a calibrated, slowly re-centring neutral pose, so motion games need no extra model download.
+- **Performance.** Inference runs only on new video frames and throttles itself when slow (or in a Web Worker, see Settings). Particles render through WebGL (one instanced draw, with bloom on High quality) and fall back to 2D. The tapestry renders at reduced resolution. Particles are a structure-of-arrays pool with cached glow sprites. Glowing text is rendered once into cached sprites (canvas shadow blur is expensive), and game icons are pre-rendered. The hand / mouse pointer draws on its own canvas above the HTML layer, so it is never hidden behind a panel. An **adaptive quality governor** watches frame time and steps resolution and particle density between High, Balanced and Battery saver (Settings → Visual quality: Auto / High / Battery saver). Wonderland has the same governor for its canvas resolution.
+- **Body motion.** With the camera, Neon Rails loads MediaPipe's Pose Landmarker (lite) the first time it opens and tracks your shoulders; until then, or if it can't load, `js/input/body.js` turns the face landmarks into full-body moves (lean/lane, jump, duck) against a calibrated, slowly re-centring neutral pose, so motion games need no extra model download.
 - **Sky.** The sun and moon use low-precision ephemerides. Planets use JPL Keplerian elements converted to geocentric longitude, so you get the real moon phase, zodiac transits, conjunctions and retrogrades.
 
 For debugging, `window.aetheria` exposes the live app context in devtools.
@@ -138,10 +146,12 @@ For debugging, `window.aetheria` exposes the live app context in devtools.
 ## Tests
 
 ```bash
-npm test        # node --test tests/ (no dependencies)
+npm test        # unit tests (node --test, no dependencies)
+npm run e2e     # end-to-end: launches an installed Chrome / Edge headless and plays every scene
+npm run e2e -- --vision   # also runs the MediaPipe models inside the vision worker (needs network)
 ```
 
-Unit tests cover the pure modules: rune recognition, body motion, the One-Euro filter, the tuning table and the leaderboard data.
+Unit tests cover the pure modules: rune recognition, body motion, filters, head gestures, the quality governor, the vision kit, seeded randomness, the Daily Challenge, the play clock and the leaderboard data. The e2e test drives every AETHERIA game and Wonderland world in mouse / keyboard mode and fails on any page error. Set `BROWSER=/path/to/chrome` to pick the browser.
 
 ## Tips
 
