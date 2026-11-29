@@ -25,13 +25,11 @@ import { Starfield } from './fx/starfield.js';
 import { UI } from './ui/ui.js';
 import { Hud } from './ui/hud.js';
 import { Reticle } from './ui/reticle.js';
-import { Astrolabe } from './ui/astrolabe.js';
 import { Grimoire } from './ui/grimoire.js';
 import { Settings } from './ui/settings.js';
 import { Hall } from './ui/hall.js';
 import { SceneManager, OverlayManager } from './scenes/manager.js';
 import { IntroScene } from './scenes/intro.js';
-import { CalibrationScene } from './scenes/calibration.js';
 import { InitiationScene } from './scenes/initiation.js';
 import { HubScene } from './scenes/hub.js';
 import { REGISTRY } from './games/registry.js';
@@ -50,7 +48,7 @@ const fx = fxCanvas.getContext('2d');
 // The pointer (hand / mouse cursor, hover light, tips) sits above the HTML layer so it is never hidden behind Home or a panel.
 const ptrCanvas = $('pointer');
 const ptrCtx = ptrCanvas.getContext('2d');
-let feedback, gestureFx, starfield, intro, calibration, initiation, hall, snapshots;
+let feedback, gestureFx, starfield, intro, initiation, hall, snapshots;
 
 function applyThemeCss() {
   const r = document.documentElement.style, th = app.theme;
@@ -84,19 +82,33 @@ const actions = {
     actions.camBusy = true;
     const vision = actions.visionCache || new Vision($('cam'));
     actions.visionCache = vision;
+    vision.onEnded = () => actions.cameraLost();
     try {
       await vision.start(onStatus);
       app.vision = vision; app.mode = 'camera'; app.mirror.active = true;
       return true;
     } catch (err) {
       console.warn('[Aetheria] vision unavailable:', err);
-      vision.stop();
-      app.hud.toast(err.message || 'The mirror could not open. Mouse and keys will carry your magic.', '☾', 7000);
+      vision.abort(); // also releases a stream that resolves after the failure
+      if (err.code !== 'cancelled') app.hud.toast(err.message || 'The mirror could not open. Mouse and keys will carry your magic.', '☾', 7000);
       return false;
     } finally {
       actions.camBusy = false;
       app.dock.sync();
     }
+  },
+  /** Escape hatch while the camera / models are loading: switch to the mouse right now. */
+  cancelCamera() {
+    if (!actions.camBusy) return;
+    actions.visionCache?.abort();
+  },
+  /** The camera vanished (unplugged, permission revoked, taken by another app). */
+  cameraLost() {
+    if (app.mode !== 'camera') return;
+    app.vision?.stop(); app.vision = null;
+    app.mode = 'fallback'; app.mirror.active = false;
+    app.hud.toast('The camera disconnected · mouse, keys and touch still work. Turn it back on from the dock.', '☾', 6000);
+    app.dock.sync();
   },
   /** Dock toggle: camera off → everything keeps working with mouse, keys and touch. */
   async toggleCamera() {
@@ -154,6 +166,8 @@ const actions = {
     if (actions.leaving) return;
     actions.leaving = true;
     app.audio.whoosh(1);
+    try { sessionStorage.setItem('aetheria.resume', JSON.stringify({ camera: app.mode === 'camera', t: Date.now() })); } catch { /* storage blocked */ }
+    store.flush();
     app.vision?.stop();
     setTimeout(() => { location.href = KIDS_REALM_URL; }, 350);
   },
@@ -164,7 +178,6 @@ const actions = {
     if (app.overlays.active) return app.overlays.close();
     const n = app.scenes.name;
     if (n === 'intro') return;
-    if (n === 'calibration') return calibration.finish(true);
     if (n === 'initiation') return initiation.skipAll();
     if (n !== 'hub') actions.goHub();
   },
@@ -184,6 +197,7 @@ function applyQuality(level, announce = false) {
   governor.level = level;
   const q = QUALITY[level];
   app.qualityScale = q.tap; app.fxScale = q.fx; app.qualityName = q.name;
+  document.body.classList.toggle('q-saver', level === QUALITY.length - 1);
   resize();
   if (announce) app.hud?.toast(`Visual quality: ${q.name}`, '◐', 1600);
 }
@@ -204,7 +218,10 @@ app.setQuality = (mode) => {
 
 // ------------------------------------------------------------------ setup
 function resize() {
+  const oldW = app.W, oldH = app.H;
   app.W = window.innerWidth; app.H = window.innerHeight;
+  // scenes with layouts stored in pixels re-fit them (Light Mirror, tutorial, Sculptor…)
+  if ((oldW !== app.W || oldH !== app.H) && oldW && oldH) app.scenes?.current?.onResize?.(app.W / oldW, app.H / oldH);
   app.dpr = Math.min(window.devicePixelRatio || 1, QUALITY[governor.level].dpr);
   fxCanvas.width = Math.round(app.W * app.dpr); fxCanvas.height = Math.round(app.H * app.dpr);
   ptrCanvas.width = fxCanvas.width; ptrCanvas.height = fxCanvas.height;
@@ -233,7 +250,6 @@ function boot() {
   app.mood = new Mood();
   app.hud = new Hud();
   app.reticle = new Reticle();
-  app.astrolabe = new Astrolabe();
   app.actions = actions;
   feedback = new Feedback();
   gestureFx = new GestureFx();
@@ -251,9 +267,8 @@ function boot() {
   app.overlays.register('help', new Help());
 
   app.scenes = new SceneManager();
-  intro = new IntroScene(); calibration = new CalibrationScene(); initiation = new InitiationScene();
+  intro = new IntroScene(); initiation = new InitiationScene();
   app.scenes.register('intro', intro);
-  app.scenes.register('calibration', calibration);
   app.scenes.register('initiation', initiation);
   app.scenes.register('hub', new HubScene());
   for (const g of REGISTRY) app.scenes.register(g.id, g.create());
@@ -263,9 +278,70 @@ function boot() {
   const qm = s.quality || 'auto';
   applyQuality(qm === 'saver' ? 2 : 0);
   window.addEventListener('resize', resize);
+  watchPixelRatio();
+  // Save on the way out so a just-earned best score is never lost.
+  window.addEventListener('pagehide', () => store.flush());
+  document.addEventListener('visibilitychange', onVisibility);
   app.scenes.go('intro', {}, { instant: true });
+  resumeFromKidsRealm();
   last = performance.now();
   requestAnimationFrame(frame);
+}
+
+/** Moving the window to a screen with a different pixel ratio fires no resize event. */
+function watchPixelRatio() {
+  if (!window.matchMedia) return;
+  const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  mq.addEventListener?.('change', () => { resize(); watchPixelRatio(); }, { once: true });
+}
+
+/**
+ * Privacy and battery: a camera left running in a background tab is released after
+ * 30 s, and switched back on (permission is already granted) when the tab returns.
+ */
+let hiddenTimer = 0, resumeCam = false;
+function onVisibility() {
+  if (document.hidden) {
+    store.flush();
+    clearTimeout(hiddenTimer);
+    hiddenTimer = setTimeout(() => {
+      if (app.mode !== 'camera') return;
+      resumeCam = true;
+      app.vision?.stop(); app.vision = null;
+      app.mode = 'fallback'; app.mirror.active = false;
+      app.dock.sync();
+    }, 30000);
+  } else {
+    clearTimeout(hiddenTimer);
+    if (resumeCam) {
+      resumeCam = false;
+      actions.startCamera().then((ok) => ok && app.hud.toast('Welcome back · the camera is on again', '◉', 2200));
+    }
+  }
+}
+
+/**
+ * Coming back from the Kids Realm: skip the start screen. The camera is reopened
+ * only when its permission is already granted (no prompt without a click); sound
+ * unlocks on the first click or key, as browsers require.
+ */
+async function resumeFromKidsRealm() {
+  let info = null;
+  try { info = JSON.parse(sessionStorage.getItem('aetheria.resume') || 'null'); sessionStorage.removeItem('aetheria.resume'); } catch { /* storage blocked */ }
+  const fromUrl = new URLSearchParams(location.search).get('resume') === 'hub';
+  if (!info && !fromUrl) return;
+  if (fromUrl) history.replaceState(null, '', location.pathname + location.hash);
+  if (info && Date.now() - info.t > 6 * 3600e3) return; // a stale flag from hours ago: show the start screen
+  intro.state = 'resumed';
+  intro.detach?.();
+  app.audio.init(); // created now, resumed by the first gesture (see AudioEngine.unlockOnGesture)
+  app.audio.setVolume(store.data.settings.volume);
+  app.audio.setMuted(store.data.settings.muted);
+  let granted = false;
+  try { granted = (await navigator.permissions?.query({ name: 'camera' }))?.state === 'granted'; } catch { /* not supported */ }
+  if (info?.camera !== false && granted && await actions.startCamera()) app.hud.toast('Welcome back from the Kids Realm', '◉', 2400);
+  else { app.mode = 'fallback'; app.dock.sync(); app.hud.toast('Welcome back · turn the camera on from the dock any time', '◌', 3200); }
+  actions.afterCalibration();
 }
 
 // ------------------------------------------------------------------ loop
@@ -291,7 +367,6 @@ function frame(now) {
   app.particles.update(dt * app.timeScale);
   app.fx.update(dt);
   app.reticle.update(dt);
-  app.astrolabe.update(dt);
   app.hud.update(dt);
   app.dock.update(dt);
   app.back.update(dt);
@@ -300,7 +375,7 @@ function frame(now) {
 
   // --- render
   const inp = app.input, W = app.W, H = app.H;
-  const ptr = inp.cursor.active ? inp.cursor : inp.gaze.valid ? inp.gaze : { x: W / 2, y: H / 2 };
+  const ptr = inp.cursor.active ? inp.cursor : { x: W / 2, y: H / 2 };
   app.tapestry.render(dt, {
     flow: app.mood.flow * (1 + app.bloom * 0.7),
     bright: app.mood.bright * (1 + app.brightBoost * 0.55),
@@ -312,7 +387,7 @@ function frame(now) {
   fx.clearRect(0, 0, W, H);
   fx.save();
   if (app.fx.shake > 0) fx.translate(rand(-1, 1) * app.fx.shake * 9, rand(-1, 1) * app.fx.shake * 9);
-  starfield.draw(fx, app.scenes.name === 'hub');
+  starfield.draw(fx);
   app.mirror.drawAura(fx);
   app.scenes.drawBack(fx);
   app.particles.draw(fx);
@@ -332,11 +407,12 @@ function frame(now) {
 }
 
 // ------------------------------------------------------------------ start
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function fatal(err) {
   console.error(err);
   const b = $('boot');
   b.hidden = false;
-  b.innerHTML = `<h1>The tapestry could not be woven</h1><p>${String(err && err.message || err)}</p><p>Try a current Chrome, Edge, Firefox or Safari, served from <code>http://localhost</code>.</p>`;
+  b.innerHTML = `<h1>The tapestry could not be woven</h1><p>${escapeHtml(String(err && err.message || err))}</p><p>Try a current Chrome, Edge, Firefox or Safari, served from <code>http://localhost</code>.</p>`;
 }
 
 if (location.protocol !== 'file:') {

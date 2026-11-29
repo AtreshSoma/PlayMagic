@@ -122,6 +122,7 @@ function tileSprite(type, T, top) {
 export class KingdomGame extends GameBase {
   constructor() {
     super('kingdom', 'Sky Kingdom');
+    this.trackNeeds = 'any';
     this.duration = Infinity; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'steer', key: '← →' }, { cue: 'flick', key: '↑ / Space' }, { cue: 'peace', key: 'P' }];
@@ -162,7 +163,7 @@ export class KingdomGame extends GameBase {
     if (!dir) {
       const kd = (fb.held('ArrowRight') || fb.held('KeyD') ? 1 : 0) - (fb.held('ArrowLeft') || fb.held('KeyA') ? 1 : 0);
       if (kd) dir = kd;
-      else if (fb.down && inp.mouseHand.present) { const px = this.p.x * this.T - this.camX; dir = Math.abs(inp.mouseHand.x - px) > 40 ? Math.sign(inp.mouseHand.x - px) : 0; }
+      else if (fb.down && inp.mouseHand.present && !app.ui.globalFocus) { const px = this.p.x * this.T - this.camX; dir = Math.abs(inp.mouseHand.x - px) > 40 ? Math.sign(inp.mouseHand.x - px) : 0; }
       else if (!cam && inp.face.present && Math.abs(inp.vals.tilt) > 0.2) dir = Math.sign(inp.vals.tilt);
     }
     for (const e of inp.events) {
@@ -175,7 +176,17 @@ export class KingdomGame extends GameBase {
   }
 
   // ------------------------------------------------------------------ physics
-  moveBody(b, dt, isPlayer) {
+  moveBody(b, dt, isPlayer, carry = true) {
+    // Fixed small steps: at a slow frame (dt 0.05) a falling body moved more than one tile per
+    // step and could pass straight through one-tile clouds and bricks.
+    const STEP = 1 / 120;
+    if (dt > STEP) {
+      const n = Math.ceil(dt / STEP);
+      let ground = false, hitWall = false;
+      for (let i = 0; i < n; i++) { this.moveBody(b, dt / n, isPlayer, i === n - 1); ground = b.ground; hitWall = hitWall || b.hitWall; }
+      b.ground = ground; if (hitWall) b.hitWall = true;
+      return;
+    }
     // X
     b.x += b.vx * dt;
     const top = b.y - b.h, bot = b.y - 0.02;
@@ -201,7 +212,8 @@ export class KingdomGame extends GameBase {
     // moving clouds
     for (const m of this.L.movers) {
       const mx = m.x, my = m.y;
-      if (b.vy >= 0 && b.x > mx - 0.1 && b.x < mx + m.w + 0.1 && b.y >= my && b.y - b.vy * dt <= my + 0.15) { b.y = my; b.vy = 0; b.ground = true; b.x += m.dx || 0; }
+      // the cloud's per-frame motion is carried once per frame (on the last sub-step), not per step
+      if (b.vy >= 0 && b.x > mx - 0.1 && b.x < mx + m.w + 0.1 && b.y >= my && b.y - b.vy * dt <= my + 0.15) { b.y = my; b.vy = 0; b.ground = true; if (carry) b.x += m.dx || 0; }
     }
   }
 

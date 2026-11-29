@@ -32,8 +32,9 @@ const COOLDOWN = 0.32;  // a pose must wait this long before matching again
 export class GestureGateGame extends GameBase {
   constructor() {
     super('gate', 'Gesture Gate');
+    this.trackNeeds = 'any';
     this.duration = 75; this.maxLives = 5;
-    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, doubleBlink: false, gravity: false };
+    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, doubleBlink: false, gravity: false, puff: false, barrier: false }; // poses are answers here, not spells
     this.cues = [{ cue: 'open', key: 'H' }, { cue: 'peace', key: 'P' }, { cue: 'fist', key: 'F' }, { cue: 'smile', key: '1' }];
     this.needsHand = false;
   }

@@ -35,6 +35,7 @@ const MAX_RIPPLES = 70;
 export class OrchestraGame extends GameBase {
   constructor() {
     super('orchestra', 'Cosmic Orchestra');
+    this.trackNeeds = null;
     this.duration = Infinity; this.maxLives = 0;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, tilt: false, snapshot: true, puff: false };
     this.cues = [{ cue: 'open', key: 'Left half' }, { cue: 'point', key: 'Right half' }, { cue: 'mouth', key: '2' }, { cue: 'nod', key: 'Y' }];

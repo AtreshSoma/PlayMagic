@@ -33,9 +33,11 @@ const beamColor = (b) => `hsl(${(188 + b * 38) % 360}, 100%, 70%)`;
 export class LightMirrorGame extends GameBase {
   constructor() {
     super('lightmirror', 'Light Mirror');
+    this.trackNeeds = 'hand';
     this.duration = 90; this.maxLives = 0;
-    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, tilt: false, snapshot: false };
+    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, tilt: false, snapshot: false, doubleBlink: false, gravity: false, puff: false, barrier: false };
     this.cues = [{ cue: 'tiltHand', key: 'Q / E' }, { cue: 'twoPalms', cam: true }, { cue: 'pinch', key: 'Click' }];
+    this.needs = { face: false }; // hands only: the face model is skipped while this game runs
   }
 
   playCoach() {
@@ -93,6 +95,13 @@ export class LightMirrorGame extends GameBase {
       return { x: p.x, y: p.y, len: 120, a: rand(TAU), spin: L >= 5 ? rand(-0.35, 0.35) : 0 };
     });
     this.blockers = Array.from({ length: nBlock }, () => { const p = place(30, false); return { x: p.x, y: p.y, r: 30 }; });
+  }
+
+  /** Window resized: stretch the layout with it so prisms never end up off-screen. */
+  onResize(sx, sy) {
+    const fit = (o) => { o.x *= sx; o.y *= sy; };
+    if (this.emitter) fit(this.emitter);
+    for (const list of [this.prisms, this.crystals, this.blockers, this.pinned]) for (const o of list || []) fit(o);
   }
 
   // ------------------------------------------------------------------ mirrors

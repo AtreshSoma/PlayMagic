@@ -5,8 +5,8 @@
 // corners) fits a ridge-regularised linear map per screen axis; before that a
 // neutral-relative default map keeps the reticle usable.
 // ---------------------------------------------------------------------------
-import { app } from '../core/app.js';
-import { Smooth2, clamp, solveLinear } from '../core/util.js';
+import { app } from '../../core/app.js';
+import { Smooth2, clamp, solveLinear } from '../../core/util.js';
 
 const NORM = { ix: 0.05, iy: 0.05, hx: 0.1, hy: 0.06 };
 

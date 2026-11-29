@@ -9,15 +9,16 @@
 //   open palm      held open for a moment → supernova repel wave
 //   head tilt      shifts the room's gravity sideways
 //   peace sign     freezes / unfreezes time
-//   double blink   clears the sky
+//   eyes closed ~1 s clears the sky (a natural double blink no longer does),
+//                  and an Undo orb brings it back for a few seconds
 // Bodies attract toward the central star, merge when they collide, and
 // earn "orbit" points for every full lap around the star.
 // Mouse: drag to launch · F black hole · H supernova · P freeze · A/D tilt ·
-// Space-Space reset.
+// Space-Space clears · U undoes a clear.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { GameBase, HUD_Y } from './base.js';
-import { glowText } from '../ui/draw.js';
+import { glowText, drawOrb } from '../ui/draw.js';
 import { TAU, rand, clamp, dist, rgba, pick, angleWrap } from '../core/util.js';
 
 const G = 2.2e6;          // star gravity (px³/s²)
@@ -29,6 +30,7 @@ const PALETTE = ['#ffd36e', '#7ff3ff', '#ff9be8', '#b69bff', '#9dff9a', '#ffb46b
 export class SculptorGame extends GameBase {
   constructor() {
     super('sculptor', 'Gravity Sculptor');
+    this.trackNeeds = null;
     this.duration = Infinity; this.maxLives = 0;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, doubleBlink: false, tilt: true };
     this.cues = [{ cue: 'flick', key: 'Drag' }, { cue: 'fist', key: 'F' }, { cue: 'open', key: 'H' }, { cue: 'tilt', key: 'A / D' }];
@@ -36,20 +38,25 @@ export class SculptorGame extends GameBase {
 
   playCoach() {
     return app.mode === 'camera'
-      ? { icon: 'pinch', html: '<b>Pinch & flick</b> to launch planets<small>Fist = black hole · open palm = supernova · ✌ freeze · double blink clears</small>' }
-      : { icon: 'pinch', html: '<b>Drag & release</b> to launch planets<small>F black hole · H supernova · P freeze · Space twice clears</small>' };
+      ? { icon: 'pinch', html: '<b>Pinch & flick</b> to launch planets<small>Fist = black hole · open palm = supernova · ✌ freeze · close your eyes for a second to clear</small>' }
+      : { icon: 'pinch', html: '<b>Drag & release</b> to launch planets<small>F black hole · H supernova · P freeze · Space twice clears (U undoes)</small>' };
   }
 
   reset() {
     this.bodies = []; this.forming = new Map(); this.holes = new Map(); this.palmT = new Map();
     this.frozen = false; this.orbits = 0; this.swallowed = 0; this.star = { pulse: 0 };
-    this.novaCool = 0;
+    this.novaCool = 0; this.undo = null;
     // a starter planet so the sky is never empty
     const s = this.starPos();
     this.addBody(s.x + 220, s.y, 0, -Math.sqrt(G / 220), 12, PALETTE[1]);
   }
 
   starPos() { return { x: app.W / 2, y: app.H * 0.48 }; }
+
+  /** Window resized: move every body with the star so orbits survive. */
+  onResize(sx, sy) {
+    for (const b of this.bodies || []) { b.x *= sx; b.y *= sy; for (let i = 0; i < b.trail.length; i += 2) { b.trail[i] *= sx; b.trail[i + 1] *= sy; } }
+  }
 
   addBody(x, y, vx, vy, r, col) {
     if (this.bodies.length >= MAX_BODIES) this.bodies.shift();
@@ -69,11 +76,20 @@ export class SculptorGame extends GameBase {
   play(dt) {
     const inp = app.input, W = app.W, H = app.H, s = this.starPos();
     this.novaCool -= dt;
+    // Undo a clear for a few seconds: pinch / click the orb, or press U.
+    if (this.undo) {
+      this.undo.t -= dt;
+      this.undoSt = app.ui.target('sculptor-undo', W / 2, H - 150, 30, { tip: 'undo the clear' });
+      if (this.undoSt.selected || inp.fb.held('KeyU')) return this.restore();
+      if (this.undo.t <= 0) this.undo = null;
+    }
     this.star.pulse = Math.max(0, this.star.pulse - dt * 2);
 
     for (const e of inp.events) {
       if (e.type === 'peace') { this.frozen = !this.frozen; app.audio.freeze(); app.fx.flash('#bfe8ff', 0.18); app.fx.text(W / 2, H * 0.22, this.frozen ? 'Time frozen' : 'Time flows', { color: '#bfe8ff', size: 20 }); }
-      else if (e.type === 'doubleBlink') this.clear();
+      // Clearing is destructive, so only deliberate signals do it: eyes held closed (camera)
+      // or Space twice on the keyboard. A natural double blink must never wipe a creation.
+      else if (e.type === 'eyesClosedLong' || (e.type === 'doubleBlink' && e.key)) this.clear();
       else if (e.type === 'pinchStart') {
         const h = inp.allHands().find((x) => x.label === e.hand) || inp.mouseHand;
         this.forming.set(e.hand, { x: e.x, y: e.y, r: 4, t: 0, col: pick(PALETTE), hand: h });
@@ -211,11 +227,31 @@ export class SculptorGame extends GameBase {
   }
 
   clear() {
+    if (!this.bodies.length) return;
     for (const b of this.bodies) app.particles.emit({ x: b.x, y: b.y, count: 12, speed: [60, 260], colors: [b.col, '#ffffff'], raw: true });
+    this.undo = { bodies: this.bodies.map((b) => ({ ...b, trail: b.trail.slice() })), t: 6 };
     this.bodies = [];
     app.fx.flash('#ffffff', 0.25);
     app.audio.whoosh(1);
     app.fx.text(app.W / 2, app.H * 0.22, 'A fresh sky', { color: this.accent, size: 20 });
+  }
+
+  restore() {
+    if (!this.undo) return;
+    this.bodies = this.undo.bodies.concat(this.bodies).slice(-MAX_BODIES);
+    this.undo = null;
+    app.audio.select();
+    app.fx.text(app.W / 2, app.H * 0.22, 'Sky restored', { color: this.accent, size: 20 });
+  }
+
+  drawFront(ctx) {
+    super.drawFront(ctx);
+    if (this.state === 'play' && this.undo && this.undoSt) {
+      const a = clamp(this.undo.t / 0.6);
+      ctx.save(); ctx.globalAlpha = a;
+      drawOrb(ctx, app.W / 2, app.H - 150, 30, this.undoSt, { glyph: '↶', label: `Undo · ${Math.ceil(this.undo.t)}s`, glyphSize: 22, color: this.accent });
+      ctx.restore();
+    }
   }
 
   // ------------------------------------------------------------------ draw

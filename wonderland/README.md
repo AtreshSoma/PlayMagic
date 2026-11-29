@@ -36,7 +36,7 @@ This puts about 30 MB in `wonderland/vendor/mediapipe/`, and the portal then use
 - **Touch / mouse:** tap a world to open it (hovering the mouse previews it).
 - **Keyboard:** Tab to the world list, arrows preview, Enter opens.
 
-The header shows the camera status and a **← AETHERIA** button that returns to the main portal (mouse, touch or keyboard only, so a child's resting hand can never leave by accident). A quiet "Created by Atresh Somayajula" credit sits bottom-left.
+The header shows the camera status and a **← AETHERIA** button that returns to the main portal. It must be pressed and held for a moment (a ring fills), so a child's quick tap or resting hand can never leave by accident; Enter on the keyboard works at once. A quiet "Created by Atresh Somayajula" credit sits bottom-left.
 
 When the child comes back Home, a hand that is still resting on a world has to move before any ring can fill, so nothing reopens by accident.
 
@@ -46,7 +46,7 @@ Every world shows a star jar with a points counter beside it. Filling the jar pl
 
 | World | Camera | Touch / mouse | Keys (for testing) |
 |---|---|---|---|
-| **Sky Painter** | Point a finger to paint. Open your palm to make the doodles come alive and swat them. Wave both hands or shake your head to clear the sky | Drag to paint. The hand bubble turns on play mode | C clears the sky |
+| **Sky Painter** | Point a finger to paint. Open your palm to make the doodles come alive and swat them. Wave both hands to clear the sky (the undo bubble brings it all back) | Drag to paint. The hand bubble turns on play mode | C clears the sky |
 | **Bunny Boop** (new) | Reach out and touch the bunnies and chicks as they pop up. Golden bunnies are worth 3 stars | Tap them | none needed |
 | **Fruit Basket** (new) | Move your hand side to side (or tilt your head) and the basket follows. Catch the falling fruit; rainbow stars are worth 3 | Move the pointer or a finger | ←/→, A/D |
 | **Hungry Monster** (new) | Touch a snack and it flies into the monster's mouth. Open your own mouth wide and the monster copies you and slurps up nearby snacks | Tap snacks. Hold the mouth bubble to slurp | 1 (hold) |
@@ -59,7 +59,7 @@ Every world shows a star jar with a points counter beside it. Filling the jar pl
 - **Top row**: paint colours (rainbow first).
 - **Left column, brushes**: rainbow ribbon, glitter, slime, butterflies, neon tube and soap bubbles. Strokes are smoothed into flowing curves.
 - **Right column**: star, heart and planet stamps, then **mirror magic** (each press steps through off → 2-way → 4-way → 6-way kaleidoscope, with faint guide lines) and **trace a picture** (sparkly dotted outlines of a star, heart, smiley, house, fish and flower; dots turn gold as you cover them, and finishing one is worth 3 stars and brings up the next).
-- **Bottom-right row**: the play-mode hand, **undo** (removes the last doodle and its mirror copies), **save** (downloads the painting as a PNG with a frame and the date) and the whirlwind.
+- **Bottom-right row**: the play-mode hand, **undo** (removes the last doodle and its mirror copies, or brings back everything the last whirlwind swept away), **save** (downloads the painting as a PNG with a frame and the date) and the whirlwind.
 - Every finished doodle drops a star into the jar.
 
 Each time a world opens, a glowing cloud at the bottom shows a looping picture of the move to make: a hand swooping up, a hand reaching for a bunny, a basket following a hand, a cookie flying into the monster. It disappears as soon as the child tries the move, or after 15 seconds. No world needs winking or a long-held pose.

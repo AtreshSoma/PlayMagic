@@ -1,16 +1,15 @@
 // ---------------------------------------------------------------------------
-// Unified input state. Merges camera hands/face/gaze with the mouse/keyboard
+// Unified input state. Merges camera hands/face with the mouse/keyboard
 // fallback into one per-frame snapshot plus a list of discrete events.
 // Scenes read `input.events` (cleared every frame) — no listener bookkeeping.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { HandTracker, makeHand } from './hands.js';
 import { FaceTracker } from './face.js';
-import { GazeTracker } from './gaze.js';
 import { Fallback } from './fallback.js';
 import { RuneCaster } from './runes.js';
 import { GestureClassifier } from './gestures.js';
-import { Smooth2, alphaFor, dist } from '../core/util.js';
+import { alphaFor, dist } from '../core/util.js';
 
 // Expression thresholds with hysteresis [on, off]
 const EXPR = { smile: [0.45, 0.25], mouth: [0.35, 0.18], brows: [0.45, 0.25] };
@@ -20,17 +19,14 @@ export class Input {
   constructor() {
     this.events = [];
     this.handTracker = new HandTracker();
-    this.gazeTracker = new GazeTracker();
-    this.faceTracker = new FaceTracker(this.gazeTracker);
+    this.faceTracker = new FaceTracker();
     this.fb = new Fallback();
     this.rune = new RuneCaster();
     this.gest = new GestureClassifier();
     this.mouseHand = makeHand('Mouse', 'mouse');
-    this.mouseGaze = new Smooth2(0.14, 0.06, 2000);
     this.hands = this.handTracker.list();
     this.primary = null;
     this.cursor = { x: app.W / 2, y: app.H / 2, active: false, source: 'none' };
-    this.gaze = { x: app.W / 2, y: app.H / 2, valid: false, source: 'none' };
     this.face = this.faceTracker.face;
     this.vals = { smile: 0, mouth: 0, brows: 0, browDown: 0, squint: 0, tilt: 0 };
     this.on = { smile: false, mouth: false, brows: false };
@@ -55,7 +51,6 @@ export class Input {
     this._mouse(dt, t, ev);
     this._choosePrimary(t);
     this._cursor();
-    this._gaze(dt, t);
     this._expressions(dt, ev);
     this._twoHand(ev);
     if (app.scenes?.current?.allow?.runes === false) { if (this.rune.drawing || this.rune.holdProgress) this.rune.cancel(); }
@@ -64,7 +59,7 @@ export class Input {
     this.motion += ((this.primary ? Math.min(1, this.primary.speed / 1500) : 0) - this.motion) * alphaFor(dt, 0.5);
   }
 
-  /** The mouse acts as a virtual hand (and fallback gaze). */
+  /** The mouse acts as a virtual hand. */
   _mouse(dt, t, ev) {
     const fb = this.fb, h = this.mouseHand;
     const wasPresent = h.present;
@@ -86,7 +81,7 @@ export class Input {
         h.pinch = false;
         const primary = this.primary === h || !this.cameraHandsPresent;
         ev.push({ type: 'pinchEnd', hand: 'Mouse', x: h.x, y: h.y, primary, cancel: !!q.cancel });
-        ev.push({ type: 'palmOpen', hand: 'Mouse', x: h.x, y: h.y, vx: h.vx, vy: h.vy, primary });
+        ev.push({ type: 'palmOpen', hand: 'Mouse', release: true, x: h.x, y: h.y, vx: h.vx, vy: h.vy, primary });
       } else if (q.type === '_palmKey') {
         ev.push({ type: 'palmOpen', hand: 'Mouse', key: true, x: h.x, y: h.y, vx: 0, vy: 0, primary: true });
       } else if (q.type === 'keyRune') {
@@ -105,7 +100,12 @@ export class Input {
       const cam = this.hands.filter((h) => h.present);
       if (cam.length === 1) p = cam[0];
       else if (cam.length === 2) {
-        const prev = this.primary && cam.includes(this.primary) ? this.primary : cam.find((h) => h.label === 'Right') || cam[0];
+        // Default to the player's main hand by where it appears in the mirrored picture (their
+        // right hand shows on the right). MediaPipe's handedness labels assume a pre-mirrored image
+        // and so cannot be trusted here.
+        const right = app.store?.data.settings.mainHand !== 'left';
+        const byScreen = cam[0].palmX > cam[1].palmX === right ? cam[0] : cam[1];
+        const prev = this.primary && cam.includes(this.primary) ? this.primary : byScreen;
         const other = cam.find((h) => h !== prev);
         p = (other.pinch || other.pointing) && !(prev.pinch || prev.pointing) ? other : prev;
       } else if (m.present) p = m;
@@ -118,20 +118,6 @@ export class Input {
     const p = this.primary, c = this.cursor;
     if (p) { c.x = p.x; c.y = p.y; c.active = true; c.source = p.source === 'mouse' ? 'mouse' : 'hand'; }
     else c.active = false;
-  }
-
-  _gaze(dt, t) {
-    const gt = this.gazeTracker, g = this.gaze;
-    gt.frame(dt, this.face.present);
-    if (gt.valid && !(this.mouseHand.present && t - this.fb.lastMove < 0.6)) {
-      g.x = gt.x; g.y = gt.y; g.valid = true; g.source = 'eyes';
-      this.mouseGaze.reset(g.x, g.y);
-    } else if (this.mouseHand.present) {
-      this.mouseGaze.update(this.fb.x, this.fb.y, dt);
-      g.x = this.mouseGaze.x; g.y = this.mouseGaze.y; g.valid = true; g.source = 'mouse';
-    } else if (gt.valid) {
-      g.x = gt.x; g.y = gt.y; g.valid = true; g.source = 'eyes';
-    } else g.valid = false;
   }
 
   /** Merge face blendshapes with held keys, apply hysteresis, emit rising edges. */

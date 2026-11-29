@@ -18,6 +18,7 @@ import { GestureGateGame } from './gesturegate.js';
 import { OrchestraGame } from './orchestra.js';
 import { SculptorGame } from './sculptor.js';
 import { StarCatcherGame } from './starcatcher.js';
+import { EchoGame } from './echo.js';
 
 const CLASSES = {
   weaver: WeaverGame,
@@ -33,6 +34,7 @@ const CLASSES = {
   orchestra: OrchestraGame,
   sculptor: SculptorGame,
   starcatcher: StarCatcherGame,
+  echo: EchoGame,
 };
 
 /** [{ ...catalogEntry, create: () => scene }] in hub order. */

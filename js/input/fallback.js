@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Mouse & keyboard fallback ("touch-weaving"). Produces the same events as the
 // camera pipeline so every feature can be tested without a webcam.
-//   mouse move  → hand cursor + gaze      left hold → pinch, release → palm
+//   mouse move  → hand cursor             left hold → pinch, release → palm
 //   shift-drag / right-drag → rune casting    wheel → two-hand zoom
 //   Space blink · ←/→/↑ swipes · 1 smile · 2 mouth · 3 brows · 4 focus
 //   A/D head tilt · 7/8/9 cast ◯/△/꩜ · G spellbook · L leaderboard
@@ -11,6 +11,8 @@
 //   O cheek puff · Z / X left / right wink · Y nod (yes) · N shake (no)
 //   Space twice quickly → double blink
 // ---------------------------------------------------------------------------
+import { app } from '../core/app.js';
+
 const ONE_SHOT = {
   Space: { type: 'blink' },
   ArrowLeft: { type: 'swipe', dir: 'left' }, KeyQ: { type: 'swipe', dir: 'left' },
@@ -33,7 +35,10 @@ export class Fallback {
     this.down = false; this.right = false; this.shift = false;
     this.lastMove = -10; this.keys = new Set(); this.queue = []; this.tapUntil = {};
     this.enabled = true; this.pointerType = 'mouse';
-    const now = () => performance.now() / 1000;
+    // Timestamps use the app clock (app.t), because every reader compares them with app.t.
+    // performance.now() runs on while the tab is hidden and app.t does not, so after a hidden
+    // stretch the mouse used to count as "just moved" for that long and stole the hand cursor.
+    const now = () => app.t;
 
     window.addEventListener('pointermove', (e) => {
       this.x = e.clientX; this.y = e.clientY; this.shift = e.shiftKey; this.lastMove = now(); this.pointerType = e.pointerType || 'mouse';
@@ -70,7 +75,12 @@ export class Fallback {
       if (!e.repeat) this.tapUntil[e.code] = now() + 0.22;
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.code); this.shift = e.shiftKey; });
-    window.addEventListener('blur', () => { this.keys.clear(); this.tapUntil = {}; this.down = false; this.right = false; });
+    // Leaving the window (alt-tab) while the button is held: release the pinch too, as a cancel,
+    // or the mouse hand would keep "pinching" until the next click.
+    window.addEventListener('blur', () => {
+      this.keys.clear(); this.tapUntil = {}; this.right = false;
+      if (this.down) { this.down = false; this.queue.push({ type: '_up', cancel: true }); }
+    });
   }
 
   /** Held now, or tapped within the last 0.22 s (so a quick tap still registers for a few frames). */

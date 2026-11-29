@@ -51,7 +51,7 @@ Modelled on visionOS: your pointer **snaps magnetically** to the nearest button 
 
 ### Magic to discover
 
-Everything else is a magic you find by trying it. The coach suggests the next one, a "New magic discovered" card celebrates each find, and the **Spellbook** tracks all nineteen:
+Everything else is a magic you find by trying it. The coach suggests the next one, each find is celebrated (a quiet toast on Home and during play, a full "New magic discovered" card on game intro and results screens), and the **Spellbook** tracks all nineteen:
 
 Spark (pinch) · Scatter (open hand) · Golden Bloom (smile) · Levitation (raise brows) · Stardust Breath (open mouth) · Bend Gravity (tilt head) · Shift Element (fast sideways swipe) · Shield / Prism / Vortex Runes (point one finger, wait for the ring, then draw a circle, triangle or spiral), plus:
 
@@ -62,7 +62,7 @@ Spark (pinch) · Scatter (open hand) · Golden Bloom (smile) · Levitation (rais
 | **Thumbs up** | Confirm: start a game, play again | T |
 | **Both palms up, apart** | Energy Barrier between your hands; light bounces off it | hold B |
 | **Left / right wink** | Star Catcher lanes | Z / X |
-| **Double blink** | Light Burst (and a reset in Gravity Sculptor) | Space twice |
+| **Double blink** | Light Burst | Space twice |
 | **Cheek puff or wide mouth, then let go** | Shockwave | hold O, release |
 | **Nod / shake** | Yes / No: confirm, or close a panel / leave a results screen | Y / N |
 
@@ -88,13 +88,14 @@ Also on Home:
 - **Light Mirror**: your raised hands are mirror blades; tilt them to bounce a laser into crystal prisms. Each layout adds fixed crystals and dark absorbers. Pinch to pin a mirror. Mouse: scroll or Q/E to turn, click to pin.
 - **Gesture Gate**: make the gesture on each token (open palm, peace, fist, thumbs up, smile, open mouth) before it reaches the portal. Speed adapts to the player. Without a camera, tap the pose pad or press H P F T 1 2.
 - **Star Catcher**: tilt your head (or open your palm on that side, or wink) to catch stars in the left and right baskets; open your mouth wide to shield your crystal from meteors. Keys Z / X / Space, or tap a side.
-- **Gravity Sculptor** (sandbox): pinch to grow planets, flick to launch them into orbit; a held fist is a black hole, a held open palm a supernova, a peace sign freezes time.
+- **Pose Echo** (memory): the well shows a sequence of poses (open palm, peace, fist, thumbs up; smile and open mouth join later); echo it back in order. Each round adds a pose; a wrong pose costs a light. Mouse: tap the stones or press H P F T.
+- **Gravity Sculptor** (sandbox): pinch to grow planets, flick to launch them into orbit; a held fist is a black hole, a held open palm a supernova, a peace sign freezes time. Close your eyes for about a second (or press Space twice) to clear the sky; an **Undo** orb (or U) brings it back for 6 seconds.
 - **Cosmic Orchestra** (free play): left hand chords, right hand melody, open mouth swells the sound, nod for a beat.
 - **Stardust Weaver**: pinch the falling stars and swat dark shards with an open hand.
 
 No game needs a gesture held for long or any winking. Gaze Constellations and Echoes of the Face were retired because their controls were tiring; their code is kept in `js/games/retired/`.
 
-Settings holds the element (Astral, Ember, Tide, Void), effect strength, mirror view (full, glowing outline or none), sound level, tutorial replay and eye re-tuning. Scores, streaks, found magic and your name and emblem are saved in the browser, and the Leaderboard can save a PNG card of your results.
+Settings holds the element (Astral, Ember, Tide, Void), effect strength, mirror view (full, glowing outline or none), sound level, visual quality, tutorial replay, wink-side swap and **Main hand** (which hand the pointer follows when both are up). Scores, streaks, found magic and your name and emblem are saved in the browser, and the Leaderboard can save a PNG card of your results.
 
 ## Kids Realm: Wonderland Portal
 
@@ -110,7 +111,7 @@ js/core/              app context, utils (EMA smoothers), themes, store, celesti
 js/input/             vision engine (MediaPipe), hands (pinch/open/point/fist/peace/thumbs + wrist angle), body (full-body moves),
                       face (blendshapes, blink/wink/double blink, cheek puff, yaw/pitch → nod/shake),
                       gestures (gesture classifier: debounced events + live pose set + pill label),
-                      runes, gaze, fallback (mouse/keys/touch), mood, input (merge)
+                      runes, tuning (all thresholds), fallback (mouse/keys/touch), mood, input (merge)
 js/audio/             audio.js: procedural Web Audio (pad, chimes, chords, shatter, shutter, pulse, plucks)
                       orchestra.js: continuous chord-pad and mouth-swell voices for Cosmic Orchestra
 js/fx/                tapestry shader, pooled particles (+ reflective barrier), spell effects, mirror,
@@ -121,20 +122,30 @@ js/scenes/            scene/overlay managers, intro, calibration, initiation, hu
 js/games/             catalog (metadata) + registry (classes), base (onboarding/HUD/results),
                       rails, kingdom, rally, keeper, slice, runner, beat, lightmirror, gesturegate,
                       orchestra, sculptor, starcatcher, weaver · lumo.js (shared mascot art)
-                      (retired/ holds the old constellations and echoes games, not loaded)
+                      (retired/ holds the old constellations and echoes games plus the gaze tracker, not loaded)
 js/data/              challengers, constellations
 ```
 
 - **Unified input.** Camera and fallback emit the same per-frame state and the same event list, so every feature works without a camera. Scenes read `app.input.events` each frame, and pose-matching games read `app.input.gest.has('peace')` and similar.
 - **Adding a game.** Write a `GameBase` subclass in `js/games/`, add its metadata to `games/catalog.js` and its class to `games/registry.js`. The Home card (give it a `group` and `needs`), scene registration and (if `scored`) leaderboard tab appear automatically. Set `cues` for the 3-second onboarding and `allow` flags to opt out of global gesture effects.
-- **Smoothing.** Adaptive EMA (`Smooth2`) smooths heavily at rest and lightly in motion. Pinch and expressions use hysteresis and debounce. Expressions are baseline-corrected against your resting face.
+- **Smoothing.** The camera cursor uses a One-Euro filter (`OneEuro2`): steady at rest, very little lag in motion. Every recognition threshold lives in one table, `js/input/tuning.js`. Pinch and expressions use hysteresis and debounce. Expressions are baseline-corrected against your resting face.
 - **Performance.** Inference runs only on new video frames and throttles itself when slow. The tapestry renders at reduced resolution. Particles are a structure-of-arrays pool with cached glow sprites. Glowing text is rendered once into cached sprites (canvas shadow blur is expensive), and game icons are pre-rendered. The hand / mouse pointer draws on its own canvas above the HTML layer, so it is never hidden behind a panel. An **adaptive quality governor** watches frame time and steps resolution and particle density between High, Balanced and Battery saver (Settings → Visual quality: Auto / High / Battery saver). Wonderland has the same governor for its canvas resolution.
 - **Body motion.** `js/input/body.js` turns the face landmarks into full-body moves (lean/lane, jump, duck) against a calibrated, slowly re-centring neutral pose, so motion games need no extra model download.
 - **Sky.** The sun and moon use low-precision ephemerides. Planets use JPL Keplerian elements converted to geocentric longitude, so you get the real moon phase, zodiac transits, conjunctions and retrogrades.
 
 For debugging, `window.aetheria` exposes the live app context in devtools.
 
+## Tests
+
+```bash
+npm test        # node --test tests/ (no dependencies)
+```
+
+Unit tests cover the pure modules: rune recognition, body motion, the One-Euro filter, the tuning table and the leaderboard data.
+
 ## Tips
 
 - Light your face from the front and keep your hand about an arm's length from the camera. If the camera loses your hand, the coach tells you.
-- If eye tracking feels off, use **Settings → Re-tune eye tracking**. In Gaze Constellations, holding your gaze on a star connects it after 1.5 s even without a blink.
+- The coach warns when the room is too dark or you are too close / too far. In camera games, the round **pauses by itself** when the camera loses you, and resumes once you are back.
+- If the camera is slow to load, a "Use the mouse instead" option appears on the start screen (or press M). A camera that disconnects mid-play switches to the mouse automatically.
+- Coming back from the Kids Realm skips the start screen and goes straight Home.

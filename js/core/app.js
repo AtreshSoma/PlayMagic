@@ -14,7 +14,7 @@ export const app = {
   // Systems (assigned in main.js)
   input: null, ui: null, audio: null, particles: null, fx: null,
   tapestry: null, mirror: null, hud: null, store: null, scenes: null,
-  overlays: null, mood: null, vision: null, actions: null, astrolabe: null,
+  overlays: null, mood: null, vision: null, actions: null,
 
   // Living world state
   theme: null, themeKey: 'astral', intensity: 1,

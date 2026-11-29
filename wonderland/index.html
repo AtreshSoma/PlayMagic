@@ -7,7 +7,7 @@
     // Some static servers serve ".../wonderland" without redirecting; fix that first.
     if (!/\/$|\.html$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
   </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wonderland Portal</title>
   <meta name="description" content="A storybook world for children, played with hands, faces, blinks and nods. The camera is processed only on this device.">
   <meta name="theme-color" content="#140a38">
@@ -20,10 +20,11 @@
   <link rel="stylesheet" href="css/wonderland.css">
 </head>
 <!--
-  data-exit-url: where the grown-up "Leave the portal" button goes.
+  data-exit-url: where the grown-up "Leave the portal" button goes. "?resume=hub" tells
+  AETHERIA to skip its start screen on the way back.
   Set it to your host app's route (same-origin), or remove it to hide the button.
 -->
-<body data-exit-url="../">
+<body data-exit-url="../?resume=hub">
   <!-- Camera source. Never shown directly and never uploaded: frames are drawn
        (mirrored) onto the canvas and fed to on-device MediaPipe models. -->
   <video id="cam" playsinline muted autoplay aria-hidden="true"></video>

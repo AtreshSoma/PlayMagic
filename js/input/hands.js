@@ -14,7 +14,8 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { mapper } from './mapper.js';
-import { Smooth2, alphaFor, clamp, angleWrap } from '../core/util.js';
+import { Smooth2, OneEuro2, alphaFor, clamp, angleWrap } from '../core/util.js';
+import { TUNE } from './tuning.js';
 
 const TIP = [4, 8, 12, 16, 20];
 const PIP = [3, 6, 10, 14, 18];
@@ -31,7 +32,7 @@ export function makeHand(label, source = 'camera') {
     rawCursor: { x: 0, y: 0 }, rawPalm: { x: 0, y: 0 },
     scale: 80, lastSample: 0, lostT: 1,
     poseT: { open: 0, point: 0, fist: 0, peace: 0, thumb: 0, unpinch: 0 },
-    smooth: new Smooth2(0.085, 0.022, 1600),
+    smooth: source === 'camera' ? new OneEuro2(1.0, 0.02) : new Smooth2(0.085, 0.022, 1600), // camera cursor: One-Euro (steady at rest, low lag in motion)
     palmSmooth: new Smooth2(0.06, 0.02, 1600),
     fresh: true,
   };
@@ -87,10 +88,10 @@ export class HandTracker {
 
     // Pinch with hysteresis (enter < .34, exit > .5). An index folded into the palm means fist, not pinch.
     const wasPinch = h.pinch;
-    if (!h.pinch && pd < 0.34 && !deep(1)) h.pinch = true;
-    else if (h.pinch && pd > 0.5) {
+    if (!h.pinch && pd < TUNE.pinchOn && !deep(1)) h.pinch = true;
+    else if (h.pinch && pd > TUNE.pinchOff) {
       h.poseT.unpinch += sdt;
-      if (h.poseT.unpinch > 0.05) h.pinch = false;
+      if (h.poseT.unpinch > TUNE.pinchOffHold) h.pinch = false;
     } else h.poseT.unpinch = 0;
 
     // Thumb: extended away from the index knuckle and pointing up (image y grows downward).
@@ -108,11 +109,11 @@ export class HandTracker {
     h.poseT.peace = peaceRaw ? h.poseT.peace + sdt : 0;
     h.poseT.thumb = thumbRaw ? h.poseT.thumb + sdt : 0;
     const wasOpen = h.open;
-    h.open = h.poseT.open > 0.07;
-    h.pointing = h.poseT.point > 0.07 && !h.peace;
-    h.fist = h.poseT.fist > 0.1;
-    h.peace = h.poseT.peace > 0.1;
-    h.thumbsUp = h.poseT.thumb > 0.12;
+    h.open = h.poseT.open > TUNE.poseHold;
+    h.peace = h.poseT.peace > TUNE.peaceHold;
+    h.pointing = h.poseT.point > TUNE.poseHold && !h.peace;
+    h.fist = h.poseT.fist > TUNE.fistHold;
+    h.thumbsUp = h.poseT.thumb > TUNE.thumbHold;
     // Wrist angle in screen space (mirrored like the reflection). 0 = fingers up, + = tipped clockwise.
     const a0 = h.raw[0], a9 = h.raw[9];
     h.rawAngle = Math.atan2(a9.x - a0.x, -(a9.y - a0.y));
@@ -180,19 +181,22 @@ export class HandTracker {
     this.swipeCool -= dt;
     const h = [this.hands.Right, this.hands.Left].find((x) => x.present && x.primary)
       || [this.hands.Right, this.hands.Left].find((x) => x.present);
-    if (!h || h.pinch || h.pointing || h.fist || h.peace || h.thumbsUp) { this.swipeHist.length = 0; return; }
+    if (!h || h.pinch || h.pointing || h.fist || h.peace || h.thumbsUp) { this.swipeHist.length = 0; this.swipeHand = null; return; }
+    // History belongs to one hand: when the cursor hops to the other hand (one of two hands
+    // left the frame), the palm jump across the screen must never read as a swipe.
+    if (h !== this.swipeHand || h.fresh) { this.swipeHist.length = 0; this.swipeHand = h; }
     this.swipeHist.push({ t, x: h.palmX, y: h.palmY });
-    while (this.swipeHist.length && t - this.swipeHist[0].t > 0.26) this.swipeHist.shift();
+    while (this.swipeHist.length && t - this.swipeHist[0].t > TUNE.swipeWindow) this.swipeHist.shift();
     if (this.swipeCool > 0 || this.swipeHist.length < 4) return;
     const a = this.swipeHist[0], b = this.swipeHist[this.swipeHist.length - 1];
     const dx = b.x - a.x, dy = b.y - a.y;
     const W = app.W, H = app.H;
     let dir = null;
-    if (Math.abs(dx) > W * 0.24 && Math.abs(dx) > Math.abs(dy) * 2.2) dir = dx > 0 ? 'right' : 'left';
-    else if (dy < -H * 0.3 && Math.abs(dy) > Math.abs(dx) * 2.2) dir = 'up';
+    if (Math.abs(dx) > W * TUNE.swipeX && Math.abs(dx) > Math.abs(dy) * TUNE.swipeStraight) dir = dx > 0 ? 'right' : 'left';
+    else if (dy < -H * TUNE.swipeY && Math.abs(dy) > Math.abs(dx) * TUNE.swipeStraight) dir = 'up';
     if (dir) {
       events.push({ type: 'swipe', dir, x: b.x, y: b.y });
-      this.swipeCool = 0.9;
+      this.swipeCool = TUNE.swipeCooldown;
       this.swipeHist.length = 0;
     }
   }

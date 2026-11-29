@@ -27,6 +27,7 @@ const BUILDING_HUES = ['#ff7ad9', '#7ff3ff', '#ffd36e', '#b69bff', '#9dff9a'];
 export class RailsGame extends GameBase {
   constructor() {
     super('rails', 'Neon Rails');
+    this.trackNeeds = 'face';
     this.showChain = false;
     this.duration = Infinity; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
@@ -48,7 +49,7 @@ export class RailsGame extends GameBase {
   reset() {
     this.lane = 0; this.x = 0; this.jumpT = 0; this.slideT = 0; this.inv = 0;
     this.speed = 0.55; this.dist = 0; this.coins = 0; this.objs = []; this.spawnZ = 0.3; this.road = 0;
-    this.board = 0; this.magnet = 0; this.hitFlash = 0; this.runT = 0; this.drag = null;
+    this.board = 0; this.magnet = 0; this.hitFlash = 0; this.runT = 0; this.drag = null; this.bodyLane = 0;
     this.body.reset();
     this.buildings = Array.from({ length: 16 }, (_, i) => this.newBuilding(i / 16));
   }
@@ -79,7 +80,12 @@ export class RailsGame extends GameBase {
     const inp = app.input, fb = inp.fb;
     this.body.update(dt, inp.face);
     if (this.body.state === 'ready') {
-      if (this.body.lane !== this.lane) { this.lane = this.body.lane; app.audio.tick(this.lane * 0.5, 0.35); }
+      // Apply the body lane only when the BODY changes lane, so keys and hand swipes still work
+      // in camera mode (they used to be snapped back to the body lane on the very next frame).
+      if (this.body.lane !== this.bodyLane) {
+        this.bodyLane = this.body.lane;
+        if (this.lane !== this.bodyLane) { this.lane = this.bodyLane; app.audio.tick(this.lane * 0.5, 0.35); }
+      }
       if (this.body.jumped) this.jump();
       if (this.body.ducking) this.slideT = Math.max(this.slideT, 0.18);
     }
@@ -97,7 +103,11 @@ export class RailsGame extends GameBase {
     this.aWas = fb.held('KeyA'); this.dWas = fb.held('KeyD');
     // pointer swipes (mouse drag or finger)
     const m = inp.mouseHand;
-    if (fb.down && !this.drag) this.drag = { x: m.x, y: m.y };
+    if (fb.down && !this.drag && !this.dragBlocked) {
+      // a press on the Home button or the dock is not a jump
+      if (app.ui.globalFocus) this.dragBlocked = true; else this.drag = { x: m.x, y: m.y };
+    }
+    if (!fb.down) this.dragBlocked = false;
     if (!fb.down && this.drag) {
       const dx = m.x - this.drag.x, dy = m.y - this.drag.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 40) {

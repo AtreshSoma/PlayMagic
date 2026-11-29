@@ -75,6 +75,40 @@ export class Smooth2 {
   }
 }
 
+/**
+ * One-Euro filter for 2D points (Casiez et al., CHI 2012): the cutoff frequency rises with
+ * speed, so the cursor is rock-steady at rest yet follows fast motion with very little lag.
+ * Drop-in for Smooth2 (same x / y / vx / vy / reset / update interface).
+ *   minCutoff  Hz at rest (lower = steadier)   beta  extra Hz per px/s of speed
+ */
+export class OneEuro2 {
+  constructor(minCutoff = 1.0, beta = 0.02, dCutoff = 1.2) {
+    this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff;
+    this.x = 0; this.y = 0; this.vx = 0; this.vy = 0; this.init = false;
+    this.rx = 0; this.ry = 0; this.dx = 0; this.dy = 0;
+  }
+  static alpha(dt, cutoff) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  reset(x, y) { this.x = this.rx = x; this.y = this.ry = y; this.vx = this.vy = this.dx = this.dy = 0; this.init = true; }
+  update(x, y, dt) {
+    if (!this.init) { this.reset(x, y); return this; }
+    if (dt <= 0) return this;
+    // smoothed speed of the raw signal steers the cutoff
+    const ad = OneEuro2.alpha(dt, this.dCutoff);
+    this.dx += ((x - this.rx) / dt - this.dx) * ad;
+    this.dy += ((y - this.ry) / dt - this.dy) * ad;
+    this.rx = x; this.ry = y;
+    const cutoff = this.minCutoff + this.beta * Math.hypot(this.dx, this.dy);
+    const a = OneEuro2.alpha(dt, cutoff);
+    const nx = this.x + (x - this.x) * a, ny = this.y + (y - this.y) * a;
+    // output velocity, smoothed like Smooth2 so flick / swat thresholds keep their meaning
+    const va = alphaFor(dt, 0.07);
+    this.vx += ((nx - this.x) / dt - this.vx) * va;
+    this.vy += ((ny - this.y) / dt - this.vy) * va;
+    this.x = nx; this.y = ny;
+    return this;
+  }
+}
+
 /** Solve a small dense linear system A·x = b (Gaussian elimination with pivoting). */
 export function solveLinear(A, b) {
   const n = b.length;

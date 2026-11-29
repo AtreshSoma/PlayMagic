@@ -22,8 +22,9 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { clamp } from '../core/util.js';
+import { TUNE } from './tuning.js';
 
-const FIST_HOLD = 0.35;
+const FIST_HOLD = TUNE.fistHoldWell;
 const POSE_KEYS = { KeyF: 'fist', KeyP: 'peace', KeyT: 'thumbsUp', KeyH: 'open', KeyB: 'frame', KeyO: 'puff' };
 
 /** Human label + icon for the status pill, by gesture key. */
@@ -81,7 +82,7 @@ export class GestureClassifier {
     const P = this.pose; P.clear();
     for (const h of inp.allHands()) {
       let s = this.per.get(h);
-      if (!s) { s = { fistT: 0, holding: false, peace: false, thumbs: false, thumbCool: 0 }; this.per.set(h, s); }
+      if (!s) { s = { fistT: 0, holding: false, peace: false, thumbs: false, thumbCool: 0, peaceCool: 0 }; this.per.set(h, s); }
       const deliberateOpen = h.source === 'mouse' ? m.keyPose === 'open' : h.open;
       if (deliberateOpen) P.add('open');
       if (h.pinch) P.add('pinch');
@@ -95,10 +96,11 @@ export class GestureClassifier {
       if (!s.holding && s.fistT >= FIST_HOLD) { s.holding = true; ev.push({ type: 'fistHoldStart', hand: h.label, x, y }); }
       else if (s.holding && !h.fist) { s.holding = false; ev.push({ type: 'fistHoldEnd', hand: h.label, x, y }); }
       h.gravity = s.holding;
-      if (h.peace && !s.peace) ev.push({ type: 'peace', hand: h.label, x, y, key: h.source === 'mouse' });
+      s.peaceCool -= dt;
+      if (h.peace && !s.peace && s.peaceCool <= 0) { ev.push({ type: 'peace', hand: h.label, x, y, key: h.source === 'mouse' }); s.peaceCool = TUNE.peaceCooldown; }
       s.peace = h.peace;
       s.thumbCool -= dt;
-      if (h.thumbsUp && !s.thumbs && s.thumbCool <= 0) { ev.push({ type: 'thumbsUp', hand: h.label, x, y }); s.thumbCool = 1; }
+      if (h.thumbsUp && !s.thumbs && s.thumbCool <= 0) { ev.push({ type: 'thumbsUp', hand: h.label, x, y }); s.thumbCool = TUNE.thumbsCooldown; }
       s.thumbs = h.thumbsUp;
     }
     // Hands that vanished while holding a fist release their well.

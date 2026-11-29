@@ -1,27 +1,12 @@
 // ---------------------------------------------------------------------------
-// The Astral Reticle (gaze) with its constellation trail, the fingertip
-// cursors (pinch tension ring, rune-arming ring), the live rune stroke and the
-// two-hand expansion band.
+// The fingertip cursors (pinch tension ring, rune-arming ring), the hover
+// glow on the focused target, the live rune stroke and the two-hand expansion band.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { TAU, rgba, dist } from '../core/util.js';
+import { TAU, rgba } from '../core/util.js';
 
 export class Reticle {
-  constructor() { this.trail = []; this.trailT = 0; this.blink = 0; this.closedLook = 0; }
-
-  update(dt) {
-    const inp = app.input, g = inp.gaze;
-    if (inp.has('blink')) this.blink = 1;
-    this.blink = Math.max(0, this.blink - dt * 2.5);
-    this.trailT += dt;
-    if (g.valid && this.trailT > 0.07) {
-      this.trailT = 0;
-      const last = this.trail[this.trail.length - 1];
-      if (!last || dist(last.x, last.y, g.x, g.y) > 14) this.trail.push({ x: g.x, y: g.y, t: app.t });
-      if (this.trail.length > 10) this.trail.shift();
-    }
-    while (this.trail.length && app.t - this.trail[0].t > 1.6) this.trail.shift();
-  }
+  update() {}
 
   /** visionOS-style hover: a soft light on the focused target, cursor gently pulled toward it. */
   _hover(ctx) {
@@ -46,12 +31,7 @@ export class Reticle {
     this._hover(ctx);
     this._twoHand(ctx);
     this._rune(ctx);
-    const eyeScene = !!app.scenes.current?.allow?.gaze;
-    if (inp.gaze.valid && eyeScene) this._gaze(ctx);
-    for (const h of inp.allHands()) {
-      if (eyeScene && h.source === 'mouse' && inp.gaze.source === 'mouse') continue; // the reticle *is* the mouse here
-      this._hand(ctx, h);
-    }
+    for (const h of inp.allHands()) this._hand(ctx, h);
     this._tip(ctx);
   }
 
@@ -70,52 +50,6 @@ export class Reticle {
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 14) : ctx.rect(x, y, w, h); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(tip.text, x + 12, y + h / 2 + 0.5);
-    ctx.restore();
-  }
-
-  _gaze(ctx) {
-    const g = app.input.gaze, t = app.t, acc = app.theme.accent, focus = app.ui.gazeFocus;
-    const closed = app.input.face.eyesClosed;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    // constellation trail
-    ctx.lineWidth = 0.8;
-    for (let i = 1; i < this.trail.length; i++) {
-      const a = this.trail[i - 1], b = this.trail[i], k = i / this.trail.length;
-      ctx.strokeStyle = rgba(acc, 0.25 * k);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.fillStyle = rgba('#ffffff', 0.6 * k);
-      ctx.beginPath(); ctx.arc(b.x, b.y, 1.4 + k, 0, TAU); ctx.fill();
-    }
-    const R = 22 + this.blink * 14, rot = t * 0.8;
-    const col = focus.primed ? '#ffffff' : acc;
-    ctx.globalAlpha = closed ? 0.35 : 0.9;
-    ctx.strokeStyle = rgba(col, 0.8); ctx.lineWidth = 1.4;
-    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(g.x, g.y, R, rot + k * TAU / 4 + 0.25, rot + (k + 1) * TAU / 4 - 0.25); ctx.stroke(); }
-    ctx.strokeStyle = rgba(col, 0.45); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(g.x, g.y, 9, 0, TAU); ctx.stroke();
-    // four star points
-    ctx.fillStyle = rgba(col, 0.95);
-    for (let k = 0; k < 4; k++) {
-      const a = -rot * 0.6 + k * TAU / 4, px = g.x + Math.cos(a) * (R + 6), py = g.y + Math.sin(a) * (R + 6);
-      ctx.beginPath(); ctx.moveTo(px, py - 3); ctx.lineTo(px + 1, py); ctx.lineTo(px, py + 3); ctx.lineTo(px - 1, py); ctx.fill();
-    }
-    ctx.beginPath(); ctx.arc(g.x, g.y, 2, 0, TAU); ctx.fill();
-    // dwell progress
-    if (focus.dwell > 0.02) {
-      ctx.strokeStyle = rgba(focus.primed ? '#ffffff' : acc, 1); ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(g.x, g.y, R + 12, -Math.PI / 2, -Math.PI / 2 + focus.dwell * TAU); ctx.stroke();
-      if (focus.primed) {
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.font = '600 9px Inter, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillStyle = rgba('#ffffff', 0.7 + 0.3 * Math.sin(t * 6));
-        ctx.fillText(app.mode === 'camera' ? 'BLINK' : 'SPACE', g.x, g.y + R + 28);
-      }
-    }
-    if (this.blink > 0) {
-      ctx.strokeStyle = rgba('#ffffff', this.blink); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(g.x, g.y, R + (1 - this.blink) * 30, 0, TAU); ctx.stroke();
-    }
     ctx.restore();
   }
 

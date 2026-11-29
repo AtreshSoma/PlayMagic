@@ -34,7 +34,7 @@ export class Grimoire {
   open() { this.render(); this.el.hidden = false; app.audio.swell(330, { vel: 0.4 }); }
   close() { this.el.hidden = true; }
   update() {
-    const st = app.ui.targetEl('grim-close', this.closeEl, { layer: 'grimoire', tip: 'close' });
+    const st = app.ui.targetEl('grim-close', this.closeEl, { release: true, layer: 'grimoire', tip: 'close' });
     if (st.selected) app.overlays.close();
   }
 }

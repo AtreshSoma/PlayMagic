@@ -20,7 +20,7 @@ export class Hall {
     this.tab = SCORED_GAMES[0].id;
     this.el.innerHTML = `<div class="panel glass">
       <div class="panel-head">
-        <h1>LEADERBOARD<small>Your best scores against players around the world</small></h1>
+        <h1>LEADERBOARD<small>Your best scores against the Rival Spirits, fictional players to chase</small></h1>
         <div class="orb-wrap"><div class="orb" data-orb="close">✕</div><span>Close</span></div>
       </div>
       <div class="hall-grid">
@@ -84,7 +84,7 @@ export class Hall {
   update() {
     const ui = app.ui, d = app.store.data, p = d.profile;
     const TIPS = { close: 'close', emblem: 'change emblem', title: 'change title', name: 'new name', card: 'save your card' };
-    const hit = (id) => ui.targetEl('hall-' + id, this.orbs[id], { layer: 'hall', tip: TIPS[id] || 'show' }).selected;
+    const hit = (id) => ui.targetEl('hall-' + id, this.orbs[id], { release: true, layer: 'hall', tip: TIPS[id] || 'show' }).selected;
     if (hit('close')) { app.overlays.close(); return; }
     if (hit('emblem')) { p.emblem = (p.emblem + 1) % EMBLEMS.length; app.store.save(); this.render(); }
     if (hit('title')) { p.title = (p.title + 1) % TITLES.length; app.store.save(); this.render(); }
@@ -95,16 +95,21 @@ export class Hall {
 
   /** Render and download the Runic Card. */
   exportCard() {
-    const url = renderRunicCard();
-    let img = this.f.preview.querySelector('img');
-    if (!img) { img = new Image(); img.alt = 'Your runic card'; this.f.preview.prepend(img); }
-    img.src = url;
-    this.f.preview.classList.add('show');
-    const a = document.createElement('a');
-    a.href = url; a.download = `aetheria-runic-card-${Date.now()}.png`;
-    document.body.appendChild(a); a.click(); a.remove();
-    app.audio.select();
-    app.hud.toast('Card saved to your downloads', '⎙');
+    const c = renderRunicCard();
+    const done = (url) => {
+      if (this.cardUrl?.startsWith('blob:')) URL.revokeObjectURL(this.cardUrl);
+      this.cardUrl = url;
+      let img = this.f.preview.querySelector('img');
+      if (!img) { img = new Image(); img.alt = 'Your runic card'; this.f.preview.prepend(img); }
+      img.src = url;
+      this.f.preview.classList.add('show');
+      const a = document.createElement('a');
+      a.href = url; a.download = `aetheria-runic-card-${Date.now()}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      app.audio.select();
+      app.hud.toast('Card saved to your downloads', '⎙');
+    };
+    if (c.toBlob) c.toBlob((b) => b && done(URL.createObjectURL(b)), 'image/png'); else done(c.toDataURL('image/png'));
   }
 }
 
@@ -172,5 +177,5 @@ export function renderRunicCard() {
   ctx.fillText(`${phase.name} · ${Math.round(phase.illum * 100)}% lit`, 700, 574);
   ctx.fillStyle = rgba('#ffffff', 0.5); ctx.font = '400 14px Inter, sans-serif';
   ctx.fillText(new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }), 700, 596);
-  return c.toDataURL('image/png');
+  return c;
 }

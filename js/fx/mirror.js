@@ -36,14 +36,22 @@ export class Mirror {
   }
 
   setMode(m) { this.mode = m; this.canvas.className = 'mode-' + m; }
-  resize(W, H) { this.canvas.width = W; this.canvas.height = H; }
+  resize(W, H) {
+    // Sharper on high-DPI screens (the video was drawn at CSS pixels and looked soft),
+    // capped at 1.5× because a full-resolution video blit every frame is costly.
+    this.k = Math.min(app.dpr || 1, 1.5);
+    this.canvas.width = Math.round(W * this.k); this.canvas.height = Math.round(H * this.k);
+  }
 
   render(dt) {
     const ctx = this.ctx, v = this.video;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!this.active || this.mode === 'void' || v.readyState < 2) return;
-    const r = mapper.videoRect();
+    if (!this.active || v.readyState < 2) { app.camLuma = undefined; return; }
+    if (this.lumaT === undefined || (this.lumaT += dt) > 1) { this.lumaT = 0; this._sampleLuma(); }
+    if (this.mode === 'void') return;
+    const r = mapper.videoRect(), k = this.k || 1;
     ctx.save();
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.translate(r.x + r.w, r.y); ctx.scale(-1, 1);
     ctx.drawImage(v, 0, 0, r.w, r.h);
     ctx.restore();
@@ -58,12 +66,12 @@ export class Mirror {
     const v = this.video, w = 160, h = Math.max(2, Math.round(160 * mapper.vh / mapper.vw));
     if (this.small.width !== w || this.small.height !== h) {
       this.small.width = this.edge.width = w; this.small.height = this.edge.height = h;
-      this.prev = new Float32Array(w * h); this.out = this.ectx.createImageData(w, h);
+      this.prev = new Float32Array(w * h); this.lum = new Float32Array(w * h); this.out = this.ectx.createImageData(w, h);
     }
     this.sctx.drawImage(v, 0, 0, w, h);
     let img;
     try { img = this.sctx.getImageData(0, 0, w, h).data; } catch { return; }
-    const lum = new Float32Array(w * h);
+    const lum = this.lum; // reused every pass (was a fresh 57 KB array 24× a second)
     for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = img[j] * 0.3 + img[j + 1] * 0.59 + img[j + 2] * 0.11;
 
     // Body weighting (in unmirrored small-frame coordinates) from face position.
@@ -94,6 +102,22 @@ export class Mirror {
     }
     this.ectx.putImageData(this.out, 0, 0);
     this.hasAura = true;
+  }
+
+  /**
+   * Average brightness of the camera picture (0–255), sampled once a second from a tiny copy.
+   * The coach uses it to suggest more light: dim rooms are the most common cause of lost hands.
+   */
+  _sampleLuma() {
+    const v = this.video;
+    if (!this.lumaCanvas) { this.lumaCanvas = document.createElement('canvas'); this.lumaCanvas.width = 32; this.lumaCanvas.height = 18; this.lumaCtx = this.lumaCanvas.getContext('2d', { willReadFrequently: true }); }
+    try {
+      this.lumaCtx.drawImage(v, 0, 0, 32, 18);
+      const d = this.lumaCtx.getImageData(0, 0, 32, 18).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+      app.camLuma = sum / (d.length / 4);
+    } catch { /* video not ready */ }
   }
 
   /** Called on the fx canvas: edge aura, constellation mesh. */

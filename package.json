@@ -1,0 +1,10 @@
+{
+  "name": "playmagic",
+  "private": true,
+  "type": "module",
+  "description": "AETHERIA and the Wonderland Portal: gesture games for the browser (no build step, no dependencies).",
+  "scripts": {
+    "test": "node --test tests/",
+    "serve": "npx serve ."
+  }
+}

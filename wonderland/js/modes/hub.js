@@ -53,6 +53,30 @@ export class HubMode {
   }
 
   // ------------------------------------------------------------------ DOM
+  /**
+   * Leaving for AETHERIA is a grown-up action, like the settings corner: a tap or click must be
+   * held for a moment (a ring fills) so a child's single tap can't leave the portal. Keyboard
+   * activation (Enter) still works at once for grown-ups and screen-reader users.
+   */
+  bindBack(a) {
+    const HOLD = 1200;
+    let t0 = 0, raf = 0, ok = false;
+    const leave = () => { app.input.stopCamera(); app.sound.whoosh?.(0.7, true); location.href = a.href; };
+    const stop = () => { cancelAnimationFrame(raf); a.classList.remove('holding'); a.style.setProperty('--p', '0'); };
+    const tick = () => {
+      const p = Math.min(1, (performance.now() - t0) / HOLD);
+      a.style.setProperty('--p', p.toFixed(3));
+      if (p >= 1) { stop(); ok = true; leave(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    a.addEventListener('pointerdown', (e) => { e.preventDefault(); ok = false; t0 = performance.now(); a.classList.add('holding'); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => a.addEventListener(ev, stop));
+    a.addEventListener('click', (e) => {
+      if (e.detail === 0) { e.preventDefault(); leave(); return; } // keyboard / assistive tech
+      if (!ok) e.preventDefault(); // a quick tap does nothing; the hold navigates
+    });
+  }
+
   build() {
     this.built = true;
     const el = this.el = document.getElementById('home');
@@ -65,7 +89,7 @@ export class HubMode {
         </div>
         <div class="top-actions">
           <p class="cam-chip" role="status"><i aria-hidden="true"></i><span></span></p>
-          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to AETHERIA">
+          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to AETHERIA (press and hold)" title="Press and hold to leave">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>AETHERIA</span>
           </a>
         </div>
@@ -110,7 +134,7 @@ export class HubMode {
 
     // Mouse, touch, keyboard and screen readers all arrive as clicks.
     this.play.addEventListener('click', () => this.start());
-    q('.w-back').addEventListener('click', () => { app.input.stopCamera(); app.sound.whoosh?.(0.7, true); });
+    this.bindBack(q('.w-back'));
     this.wideMq = matchMedia('(min-width: 901px)');
     for (const c of this.cards) {
       c.el.addEventListener('click', () => this.start(c.i));

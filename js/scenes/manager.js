@@ -44,7 +44,14 @@ export class SceneManager {
         if (q && q.name !== this.name) this.go(q.name, q.params);
       }
     }
-    this.current?.update?.(dt);
+    const sc = this.current;
+    if (!sc?.update) return;
+    // Games see only events the UI did not claim (a click on the dock is not also a jump).
+    const inp = app.input, all = inp.events;
+    if (sc.isGame && all.some((e) => e.consumed)) {
+      inp.events = all.filter((e) => !e.consumed);
+      try { sc.update(dt); } finally { inp.events = all; }
+    } else sc.update(dt);
   }
 
   drawBack(ctx) { this.current?.drawBack?.(ctx); }
@@ -91,7 +98,20 @@ export class OverlayManager {
   toggle(name, params) { this.active === name ? this.close() : this.open(name, params); }
   update(dt) {
     for (const o of Object.values(this.map)) if (o.animate) o.animate(dt);
-    if (this.active) this.map[this.active].update(dt);
+    if (!this.active) { this.dragFrom = null; return; }
+    // Pinch-and-drag scrolls the open panel, so camera-only players can reach every row
+    // (the mouse wheel and touch already scroll it natively). No presses while dragging.
+    const d = app.ui.drag, touch = app.input.fb.pointerType === 'touch' && app.input.cursor.source !== 'hand';
+    if (d && !touch) {
+      const panel = this.map[this.active].el?.querySelector('.panel');
+      if (panel) {
+        if (this.dragFrom == null) this.dragFrom = panel.scrollTop;
+        panel.scrollTop = this.dragFrom - d.dy;
+        return;
+      }
+    }
+    this.dragFrom = null;
+    this.map[this.active].update(dt);
   }
   draw(ctx) { for (const o of Object.values(this.map)) o.draw?.(ctx); }
 }

@@ -39,6 +39,9 @@ export class GameBase {
     this.cues = null;         // [{ cue: signifier kind, key: keycap label }]
     this.credit = this.meta.credit || null; // optional creator signature, small script in the results corner
     this.needsHand = true;
+    // What the camera must see for live play to continue: 'hand' | 'face' | 'any' | null (never pause).
+    // When it is gone for a moment the round pauses instead of quietly costing lives.
+    this.trackNeeds = 'hand';
   }
 
   get accent() { return this.meta.accent || app.theme.accent; }
@@ -47,6 +50,7 @@ export class GameBase {
     this.state = 'intro'; this.stateT = 0;
     this.score = 0; this.combo = 0; this.bestCombo = 0;
     this.lives = this.maxLives; this.time = this.duration; this.result = null;
+    this.trackPaused = false; this.lostT = 0; this.resumeT = 0;
     this.reset();
     app.hud.hint('');
     app.bloom = 0;
@@ -62,6 +66,8 @@ export class GameBase {
   playCoach() { return null; }
   coach() {
     if (this.state === 'intro') return null; // onboarding is visual-only
+    // short windows: the coach would sit on the Play again / Home orbs, and the card says it all
+    if (this.state === 'results' && app.H < 620) return null;
     if (this.state === 'results') return app.mode === 'camera'
       ? { icon: 'thumbsUp', html: `<b>Thumbs up</b> or ${verb().toLowerCase()} to play again<small>Shake your head to go back</small>` }
       : { icon: 'pinch', html: '<b>Click Play again</b> or press <b>Enter</b><small>Esc goes back Home</small>' };
@@ -100,6 +106,7 @@ export class GameBase {
       return;
     }
     if (this.state === 'play') {
+      if (this.trackingPause(dt)) return;
       if (Number.isFinite(this.duration)) this.time -= dt;
       this.play(dt);
       app.bloom = approach(app.bloom, Math.min(1, this.combo / 20), dt, 0.5);
@@ -107,9 +114,9 @@ export class GameBase {
       return;
     }
     if (this.state === 'results') {
-      const W = app.W, H = app.H, y = H / 2 + 70;
-      this.againSt = ui.target(this.id + '-again', W / 2 - 110, y, 32, { dwell: 0.7, tip: 'play again' });
-      this.homeSt = ui.target(this.id + '-home', W / 2 + 110, y, 32, { dwell: 0.7, tip: 'go back' });
+      const W = app.W, H = app.H, k = this.uiScale(), y = H / 2 + 70 * k;
+      this.againSt = ui.target(this.id + '-again', W / 2 - 110 * k, y, 32 * k, { dwell: 0.7, tip: 'play again' });
+      this.homeSt = ui.target(this.id + '-home', W / 2 + 110 * k, y, 32 * k, { dwell: 0.7, tip: 'go back' });
       // Only deliberate signals act here. Swipes and nods happen naturally as a round ends
       // (Comet Slice, Neon Rails), so they no longer replay or leave by accident.
       if (this.stateT > 1.2) {
@@ -118,6 +125,42 @@ export class GameBase {
         if (this.againSt.selected || yes) { app.audio.select(); this.enter(); }
         else if (this.homeSt.selected || no) app.actions.goHub();
       }
+    }
+  }
+
+  /**
+   * Camera play only: pause while the player is out of view (unless they are steering with the
+   * mouse or keys), and resume once they are back for a moment. Returns true while paused.
+   */
+  trackingPause(dt) {
+    const inp = app.input, need = this.trackNeeds;
+    if (!need || app.mode !== 'camera') { this.trackPaused = false; return false; }
+    const other = app.t - inp.fb.lastMove < 2 || app.t - (inp.fb.lastKey ?? -99) < 3 || inp.fb.down;
+    const seen = need === 'hand' ? inp.cameraHandsPresent : need === 'face' ? inp.face.present : inp.cameraHandsPresent || inp.face.present;
+    const ok = seen || other;
+    if (!this.trackPaused) {
+      this.lostT = ok ? 0 : this.lostT + dt;
+      if (this.lostT > 1.2) { this.trackPaused = true; this.resumeT = 0; app.audio.tick(0, 0.3); }
+      return this.trackPaused;
+    }
+    this.resumeT = ok ? this.resumeT + dt : 0;
+    if (this.resumeT > 0.9) { this.trackPaused = false; this.lostT = 0; app.audio.select(); return false; }
+    return true;
+  }
+
+  drawTrackPause(ctx) {
+    const W = app.W, H = app.H, need = this.trackNeeds, back = this.resumeT > 0;
+    const pw = Math.min(420, W - 32), ph = 150, x = (W - pw) / 2, y = H * 0.5 - ph / 2;
+    ctx.save(); ctx.fillStyle = 'rgba(8, 6, 28, 0.5)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    glassPanel(ctx, x, y, pw, ph, { r: 24, fill: 0.85 });
+    drawCue(ctx, need === 'face' ? 'bodyStep' : 'open', x + 62, y + ph / 2, 26, app.t, { accent: this.accent });
+    const title = back ? 'Welcome back!' : 'Paused';
+    const sub = back ? 'Resuming…' : need === 'face' ? 'Step back into view so the camera sees you' : need === 'hand' ? 'Raise your hand so the camera can see it' : 'Come back into view to keep playing';
+    glowText(ctx, title, x + 118, y + 56, { size: 22, align: 'left', glow: this.accent });
+    glowText(ctx, sub, x + 118, y + 90, { size: 13, font: 'Inter', weight: 500, align: 'left', color: 'rgba(255,255,255,0.8)', blur: 0 });
+    if (back) {
+      ctx.save(); ctx.strokeStyle = this.accent; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(x + 62, y + ph / 2, 40, -Math.PI / 2, -Math.PI / 2 + clamp(this.resumeT / 0.9) * TAU); ctx.stroke(); ctx.restore();
     }
   }
 
@@ -136,6 +179,7 @@ export class GameBase {
     if (this.state === 'intro') this.drawIntro(ctx);
     if (this.state === 'results') this.drawResults(ctx);
     if (app.overlays.active && this.state === 'play') glowText(ctx, 'PAUSED', W / 2, H * 0.14, { size: 14, font: 'Inter', spacing: 4 });
+    else if (this.trackPaused && this.state === 'play') this.drawTrackPause(ctx);
   }
 
   /** Top HUD (below the gesture pill): thin time bar, score, combo; lives top-right. */
@@ -177,6 +221,10 @@ export class GameBase {
     const a = clamp(this.stateT * 4), s = easeOutBack(clamp(this.stateT * 3));
     const cell = clamp(Math.min(W - 48, 760) / n, 120, 200), pw = cell * n + 40, ph = cell + (cam ? 70 : 104);
     const x = (W - pw) / 2, y = H / 2 - ph / 2;
+    // fit narrow / short windows (the card plus its countdown ring below)
+    const fit = Math.min(1, (W - 24) / pw, (H - 24) / (ph + 80));
+    ctx.save();
+    ctx.translate(W / 2, H / 2); ctx.scale(fit, fit); ctx.translate(-W / 2, -H / 2);
     ctx.save();
     ctx.translate(W / 2, H / 2); ctx.scale(0.92 + 0.08 * s, 0.92 + 0.08 * s); ctx.translate(-W / 2, -H / 2);
     glassPanel(ctx, x, y, pw, ph, { alpha: a, r: 28 });
@@ -198,20 +246,36 @@ export class GameBase {
     ctx.beginPath(); ctx.arc(rx, ry, 14, -Math.PI / 2, -Math.PI / 2 + p * TAU); ctx.stroke();
     ctx.restore();
     drawCue(ctx, cam ? 'thumbsUp' : 'pinch', rx + 44, ry, 11, app.t, { alpha: a * 0.7, glow: false });
+    ctx.restore();
   }
 
+  /**
+   * Scale for the canvas-drawn cards (onboarding, results) so they always fit: they were laid
+   * out at fixed sizes and slid off-screen below ~430 px of height (landscape phones, split view).
+   */
+  uiScale() { return clamp(Math.min((app.H - 24) / 440, (app.W - 24) / 540), 0.55, 1); }
+
   drawResults(ctx) {
-    const W = app.W, H = app.H, pw = Math.min(520, W - 32), ph = 380, x = (W - pw) / 2, y = H / 2 - 210;
-    const a = clamp(this.stateT * 2.5), r = this.result, acc = this.accent;
+    const W = app.W, H = app.H, k = this.uiScale();
+    const a = clamp(this.stateT * 2.5);
     // dim the paused game behind the panel so the results read cleanly
     // (frozen fruit, bombs and comets must never read as extra buttons between the orbs)
     ctx.save(); ctx.fillStyle = `rgba(8, 6, 28, ${0.74 * a})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save();
+    ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
+    this.drawResultsCard(ctx, a, k);
+    ctx.restore();
+  }
+
+  drawResultsCard(ctx, a, k) {
+    const W = app.W, H = app.H, pw = Math.min(520, (W - 32) / k), ph = 380, x = (W - pw) / 2, y = H / 2 - 210;
+    const r = this.result, acc = this.accent;
     glassPanel(ctx, x, y, pw, ph, { alpha: a, r: 28, fill: 0.9 });
     glowText(ctx, this.resultTitle?.() || 'ROUND COMPLETE', W / 2, y + 42, { size: 13, font: 'Inter', weight: 600, spacing: 4, alpha: a, color: acc, glow: acc });
     glowText(ctx, fmt(this.score), W / 2, y + 104, { size: 60, spacing: 1, alpha: a, blur: 30, glow: acc });
     const line2 = r.isBest && this.score > 0 ? 'NEW PERSONAL BEST' : `Personal best ${fmt(Math.max(r.prev, this.score))}`;
     glowText(ctx, line2, W / 2, y + 152, { size: r.isBest ? 13 : 16, font: 'Inter', weight: 600, spacing: r.isBest ? 3 : 0, alpha: a, color: r.isBest ? acc : '#fff', blur: 0 });
-    glowText(ctx, `#${r.rank} on the leaderboard  ·  best combo ${this.bestCombo}`, W / 2, y + 184, { size: 15, font: 'Inter', weight: 400, alpha: a * 0.75, blur: 0 });
+    glowText(ctx, `#${r.rank} among the Rival Spirits  ·  best combo ${this.bestCombo}`, W / 2, y + 184, { size: 15, font: 'Inter', weight: 400, alpha: a * 0.75, blur: 0 });
     if (this.resultExtra) glowText(ctx, this.resultExtra(), W / 2, y + 210, { size: 14, font: 'Inter', weight: 400, alpha: a * 0.65, blur: 0 });
     if (this.credit) drawCredit(ctx, this.credit, x + pw - 22, y + ph - 14, { size: 17, alpha: a * 0.8, align: 'right' });
     if (this.againSt) {

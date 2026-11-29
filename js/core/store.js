@@ -23,8 +23,8 @@ const dayKey = (d = new Date()) =>
 const defaults = () => ({
   version: 1,
   profile: { name: randomName(), title: 0, emblem: 0 },
-  settings: { theme: 'astral', intensity: 1, mirror: 'ethereal', volume: 0.7, muted: false, swapWinks: false, quality: 'auto' },
-  best: { weaver: 0, constellations: 0, echoes: 0, lightmirror: 0, gate: 0, starcatcher: 0, sculptor: 0, orchestra: 0, slice: 0, runner: 0, beat: 0, rails: 0, kingdom: 0, rally: 0, keeper: 0 },
+  settings: { theme: 'astral', intensity: 1, mirror: 'ethereal', volume: 0.7, muted: false, swapWinks: false, quality: 'auto', mainHand: 'right' },
+  best: { weaver: 0, constellations: 0, echoes: 0, lightmirror: 0, gate: 0, starcatcher: 0, sculptor: 0, orchestra: 0, slice: 0, runner: 0, beat: 0, rails: 0, kingdom: 0, rally: 0, keeper: 0, echo: 0 },
   history: [],
   totals: { runes: 0, games: 0, orbs: 0, spirits: 0, stars: 0 },
   bestCombo: 0,
@@ -60,9 +60,15 @@ export const store = {
   },
   save() {
     clearTimeout(this._t);
-    this._t = setTimeout(() => {
-      try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { this.persistent = false; }
-    }, 150);
+    this._dirty = true;
+    this._t = setTimeout(() => this.flush(), 150);
+  },
+  /** Write now (page hide / navigation), so a just-earned best score is never lost. */
+  flush() {
+    clearTimeout(this._t);
+    if (!this._dirty) return;
+    this._dirty = false;
+    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { this.persistent = false; }
   },
 
   /** Daily "Resonance Streak": consecutive days you have woven. */

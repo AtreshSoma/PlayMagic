@@ -24,8 +24,9 @@ const CHEERS = ['Stellar!', 'Starry-eyed!', 'Wink-tastic!', 'Supernova!', 'Cosmi
 export class StarCatcherGame extends GameBase {
   constructor() {
     super('starcatcher', 'Star Catcher');
+    this.trackNeeds = 'any';
     this.duration = 60; this.maxLives = 3;
-    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, doubleBlink: false, tilt: false };
+    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, doubleBlink: false, tilt: false, puff: false, gravity: false, barrier: false }; // open mouth is the shield here, not a shockwave
     this.cues = [{ cue: 'tilt', key: 'Z / X' }, { cue: 'open', key: 'Tap a side' }, { cue: 'mouth', key: 'Space' }];
     this.needsHand = false;
   }

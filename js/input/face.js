@@ -12,12 +12,11 @@
 //  • Cheek puff comes from the cheekPuff blendshape (baseline-corrected).
 // ---------------------------------------------------------------------------
 import { mapper } from './mapper.js';
-import { gazeFeature } from './gaze.js';
 import { alphaFor, clamp } from '../core/util.js';
+import { TUNE } from './tuning.js';
 
 export class FaceTracker {
-  constructor(gaze) {
-    this.gaze = gaze;
+  constructor() {
     this.lastStamp = 0; this.lastSeen = -10;
     this.base = {};
     this.raw = {};
@@ -121,8 +120,8 @@ export class FaceTracker {
       const dur = t - B.t0;
       if (!B.long) events.push({ type: dur >= 0.2 && dur <= 0.9 ? 'blink' : 'blinkSoft' });
       // Double blink: two short closures close together.
-      if (dur < 0.55) {
-        this.closures = this.closures.filter((c) => t - c < 0.75);
+      if (dur < TUNE.doubleBlinkClosure) {
+        this.closures = this.closures.filter((c) => t - c < TUNE.doubleBlinkGap);
         this.closures.push(t);
         if (this.closures.length >= 2) { this.closures.length = 0; events.push({ type: 'doubleBlink' }); }
       }
@@ -138,7 +137,6 @@ export class FaceTracker {
       }
     }
 
-    this.gaze.ingest(gazeFeature(L, mapper.vw, mapper.vh), lc || rc);
     this._headPose(L, t, dtS, firstSeen, events);
   }
 
@@ -161,11 +159,22 @@ export class FaceTracker {
       H.since = t; H.neutral = { yaw, pitch }; H.yaw = yaw; H.pitch = pitch; H.slowNoseY = nose.y;
       return;
     }
+    const py = H.yaw, pp = H.pitch;
     H.yaw += (yaw - H.yaw) * a; H.pitch += (pitch - H.pitch) * a;
     const n = H.neutral, calibrating = t - H.since < 1;
     const k = calibrating ? alphaFor(dt, 0.2) : alphaFor(dt, 6);
     if (calibrating || Math.abs(H.yaw - n.yaw) < 0.1) n.yaw += (H.yaw - n.yaw) * k;
     if (calibrating || Math.abs(H.pitch - n.pitch) < 0.05) n.pitch += (H.pitch - n.pitch) * k;
+    // Re-learn a drifted neutral: if the player moved during the first second, or simply
+    // settled into a new posture, a head held still for 1.5 s becomes the new "straight ahead".
+    // (Before, a neutral more than 0.1 away never adapted, so nod / shake could stay dead.)
+    const motion = (Math.abs(H.yaw - py) + Math.abs(H.pitch - pp)) / Math.max(dt, 1e-3);
+    H.motion = (H.motion ?? 0) + (motion - (H.motion ?? 0)) * alphaFor(dt, 0.25);
+    H.stillT = H.motion < TUNE.headStillSpeed ? (H.stillT || 0) + dt : 0;
+    if (!calibrating && H.stillT > TUNE.headStillTime) {
+      const r = alphaFor(dt, 2.5);
+      n.yaw += (H.yaw - n.yaw) * r; n.pitch += (H.pitch - n.pitch) * r;
+    }
     H.slowNoseY += (nose.y - H.slowNoseY) * alphaFor(dt, 0.6);
     f.yaw = H.yaw - n.yaw;
     f.pitch = (H.pitch - n.pitch) + 0.5 * (nose.y - H.slowNoseY) / axLen;
@@ -176,18 +185,20 @@ export class FaceTracker {
 
   /** Down-and-up (or up-and-down) within ~1 s. Holding the head down is not a nod. */
   _nod(p, t, events) {
-    const s = this.nod, A = 0.05, sg = Math.sign(p);
+    // A deliberate dip (beyond TUNE.nodAmp) that comes back quickly. A quick glance down at the
+    // keyboard used to clear the old 0.05 threshold and fire a "yes" / jump.
+    const s = this.nod, A = TUNE.nodAmp, sg = Math.sign(p);
     if (!s.armed) {
       if (Math.abs(p) > A) { s.armed = true; s.dir = sg; s.t0 = t; }
     } else if (Math.abs(p) < A * 0.4 || sg === -s.dir) {
-      if (t - s.t0 < 1 && t - s.last > 0.65 && t - this.shake.last > 0.8) { s.last = t; events.push({ type: 'nod' }); }
+      if (t - s.t0 < TUNE.nodWindow && t - s.last > TUNE.nodCooldown && t - this.shake.last > 0.8) { s.last = t; events.push({ type: 'nod' }); }
       s.armed = false;
     } else if (t - s.t0 > 1.3) s.armed = false;
   }
 
   /** Left-right-left: two side-to-side reversals within 1.1 s. */
   _shake(y, t, events) {
-    const s = this.shake, A = 0.13;
+    const s = this.shake, A = TUNE.shakeAmp;
     const side = y > A ? 1 : y < -A ? -1 : 0;
     if (side && side !== s.side) { if (s.side) s.flips.push(t); s.side = side; }
     while (s.flips.length && t - s.flips[0] > 1.1) s.flips.shift();

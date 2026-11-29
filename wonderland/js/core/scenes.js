@@ -25,7 +25,9 @@ export class Scenes {
 
   go(name, opts = {}, instant = false) {
     const next = this.map.get(name);
-    if (!next || (this.tr && this.tr.phase === 'out')) return;
+    if (!next) return;
+    // A request while the bloom is closing retargets it instead of being dropped.
+    if (this.tr && this.tr.phase === 'out') { this.tr.name = name; this.tr.opts = opts; return; }
     if (instant || !this.current) return this.swap(name, opts);
     this.tr = { phase: 'out', t: 0, x: opts.x ?? app.W / 2, y: opts.y ?? app.H / 2, name, opts };
     app.sound.whoosh(0.7, true);

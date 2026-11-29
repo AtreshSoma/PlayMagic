@@ -34,10 +34,12 @@ export class BodyMotion {
     this.jumpCool = Math.max(0, this.jumpCool - dt);
     if (!face || !face.present || !face.width) {
       this.lostT += dt;
-      if (this.lostT > 1.5 && this.state === 'ready') this.state = 'lost';
+      if (this.lostT > 1.5 && (this.state === 'ready' || this.state === 'calibrating')) this.state = 'lost';
       return;
     }
-    if (this.state === 'lost') this.state = 'ready';
+    // Back after a long absence: the player has probably moved, so learn the new spot
+    // (a short dropout keeps the old baseline and play just continues).
+    if (this.state === 'lost') { if (this.lostT > 3 || !this.base) this.calibrate(); else this.state = 'ready'; }
     this.lostT = 0;
     if (this.state === 'none') this.calibrate();
     if (this.state === 'calibrating') {
@@ -67,6 +69,9 @@ export class BodyMotion {
     if (!this.ducking && this.rise < -0.5) this.ducking = true;
     else if (this.ducking && this.rise > -0.28) this.ducking = false;
 
+    // distance from the camera drifts as players shuffle: follow the face size slowly always,
+    // so lean / rise keep the same scale (jumps and ducks barely change the face width)
+    b.w += (face.width - b.w) * (1 - Math.exp(-dt / 8));
     // gentle re-centring while standing still near neutral
     if (Math.abs(nx) < 0.25 && Math.abs(ny) < 0.2) {
       const d = 1 - Math.exp(-dt / 5);

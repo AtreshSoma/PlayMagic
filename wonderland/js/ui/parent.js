@@ -70,7 +70,16 @@ export class ParentPanel {
     e.close.addEventListener('click', () => this.close());
     e.done.addEventListener('click', () => this.close());
     if (this.exitUrl) { e.exit.href = this.exitUrl; e.exit.hidden = false; }
-    this.panel.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') this.close(); });
+    this.panel.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') return this.close();
+      // keep keyboard focus inside the open dialog (it is aria-modal)
+      if (ev.key !== 'Tab') return;
+      const f = [...this.panel.querySelectorAll('button, [href], input, summary, [tabindex]:not([tabindex="-1"])')].filter((n) => !n.disabled && !n.hidden && n.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    });
     this.panel.addEventListener('pointerdown', (ev) => { if (ev.target === this.panel) this.close(); });
   }
 

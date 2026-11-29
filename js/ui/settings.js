@@ -35,6 +35,7 @@ export class Settings {
         ${tile('tutorial', 'Replay tutorial', 'The 15-second introduction', false)}
         ${tile('reset-magic', 'Forget found magic', 'Rediscover every spell', false)}
         ${tile('swap-winks', 'Swap wink sides', s.swapWinks ? 'On: left and right winks are swapped' : 'If left and right winks feel reversed', !!s.swapWinks)}
+        ${tile('main-hand', `Main hand: ${s.mainHand === 'left' ? 'Left' : 'Right'}`, 'With both hands up, the pointer follows this one', false)}
       </div>
     </div>`;
     this.tiles = [...this.el.querySelectorAll('[data-k]')];
@@ -46,7 +47,7 @@ export class Settings {
   update() {
     for (const el of this.tiles) {
       const k = el.dataset.k;
-      const st = app.ui.targetEl('set-' + k, el, { layer: 'settings', tip: k === 'close' ? 'close' : 'choose' });
+      const st = app.ui.targetEl('set-' + k, el, { release: true, layer: 'settings', tip: k === 'close' ? 'close' : 'choose' });
       if (!st.selected) continue;
       app.audio.select();
       this.apply(k);
@@ -67,6 +68,7 @@ export class Settings {
       if (v.v) { app.audio.setVolume(v.v); app.store.setting('volume', v.v); }
     } else if (kind === 'tutorial') { app.overlays.close(); return app.scenes.go('initiation'); }
     else if (kind === 'swap-winks') { app.store.setting('swapWinks', !app.store.data.settings.swapWinks); }
+    else if (kind === 'main-hand') { app.store.setting('mainHand', app.store.data.settings.mainHand === 'left' ? 'right' : 'left'); }
     else if (kind === 'reset-magic') { app.store.data.discovered = []; app.store.save(); app.hud.toast('Every magic is waiting to be found again', '✦'); }
     this.render();
   }

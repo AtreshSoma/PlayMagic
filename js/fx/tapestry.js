@@ -101,12 +101,22 @@ export class Tapestry {
     this.ripIdx = 0;
     this.cur = { c0: [0, 0, 0], c1: [0, 0, 0], c2: [0, 0, 0], c3: [0, 0, 0], style: [1, 0, 0, 0] };
     this.target = null;
-    const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+    // A GPU reset or sleep / wake can lose the WebGL context. Everything else keeps running
+    // (the page background shows through meanwhile), and the shader is rebuilt on restore.
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this._init(); });
+    this._init();
+  }
+
+  _init() {
+    const canvas = this.canvas;
+    const gl = this.glCtx || canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+    this.glCtx = gl;
     if (!gl) { this.ctx2d = canvas.getContext('2d'); return; }
     this.gl = gl;
     const sh = (type, src) => {
       const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
       return s;
     };
     try {
@@ -114,7 +124,7 @@ export class Tapestry {
       gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
       gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
       gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(prog));
       gl.useProgram(prog);
       this.prog = prog;
     } catch (e) {
@@ -131,6 +141,7 @@ export class Tapestry {
     this.u = {};
     for (const n of ['u_res', 'u_time', 'u_flow', 'u_c0', 'u_c1', 'u_c2', 'u_c3', 'u_mood', 'u_bright', 'u_style', 'u_ptr', 'u_rip', 'u_bloom', 'u_zoom', 'u_grav'])
       this.u[n] = gl.getUniformLocation(this.prog, n);
+    gl.viewport(0, 0, canvas.width, canvas.height);
   }
 
   setTheme(theme, instant = false) {
@@ -162,7 +173,7 @@ export class Tapestry {
     this.flowT += dt * s.flow;
 
     const gl = this.gl, c = this.cur;
-    if (!gl) return this._render2d(c);
+    if (!gl) return this.lost ? undefined : this._render2d(c);
     const u = this.u;
     gl.uniform2f(u.u_res, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.u_time, app.t);

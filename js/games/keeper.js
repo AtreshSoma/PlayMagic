@@ -19,6 +19,7 @@ import { TAU, rand, clamp, rgba, dist } from '../core/util.js';
 export class KeeperGame extends GameBase {
   constructor() {
     super('keeper', 'Comet Keeper');
+    this.trackNeeds = 'hand';
     this.duration = 70; this.maxLives = 5;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'open', key: 'Move' }, { cue: 'twoPalms', cam: true }, { cue: 'shake', key: '← →' }];
@@ -32,10 +33,12 @@ export class KeeperGame extends GameBase {
 
   enter() {
     super.enter();
-    this.prevMirror = app.mirror.mode;
+    // "Play again" re-enters without exit(): remember the player's own view only once,
+    // or the forced outline would be "restored" instead of their choice.
+    if (this.prevMirror == null) this.prevMirror = app.mirror.mode;
     if (app.mode === 'camera' && app.mirror.mode === 'void') app.mirror.setMode('ethereal');
   }
-  exit() { super.exit(); if (this.prevMirror) app.mirror.setMode(this.prevMirror); }
+  exit() { super.exit(); if (this.prevMirror != null) app.mirror.setMode(this.prevMirror); this.prevMirror = null; }
 
   reset() { this.comets = []; this.spawnT = 1; this.blocks = 0; this.headX = app.W / 2; this.flight = 1.7; }
 

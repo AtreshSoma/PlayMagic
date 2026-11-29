@@ -25,6 +25,14 @@ export class VisionError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
+/** A slow or stalled download gives up after this long; touch and the mouse keep working. */
+const LOAD_TIMEOUT = 25000;
+function withTimeout(p, ms = LOAD_TIMEOUT) {
+  let timer;
+  const t = new Promise((_, rej) => { timer = setTimeout(() => rej(new VisionError('slow', 'The hand and face helpers are taking too long to load.')), ms); });
+  return Promise.race([p, t]).finally(() => clearTimeout(timer));
+}
+
 function cameraError(err) {
   const n = err && err.name;
   if (n === 'NotAllowedError' || n === 'SecurityError') return new VisionError('denied', 'Camera permission was declined.');
@@ -87,26 +95,26 @@ export class Vision {
 
     const src = await srcP;
     let mod;
-    try { mod = await import(/* @vite-ignore */ src.lib); }
-    catch { throw new VisionError('offline', 'The hand and face helpers could not be loaded (offline?).'); }
+    try { mod = await withTimeout(import(/* @vite-ignore */ src.lib)); }
+    catch (e) { throw e.code === 'slow' ? e : new VisionError('offline', 'The hand and face helpers could not be loaded (offline?).'); }
     const lib = mod.FilesetResolver ? mod : mod.default;
     onStage('models');
 
-    const fileset = await lib.FilesetResolver.forVisionTasks(src.wasm);
+    const fileset = await withTimeout(lib.FilesetResolver.forVisionTasks(src.wasm));
     const make = async (Task, opts) => {
       try { return await Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); }
       catch { return Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); }
     };
     // Kid-tuned: slightly lower confidences so small hands are picked up quickly.
-    this.hands = await make(lib.HandLandmarker, {
+    this.hands = await withTimeout(make(lib.HandLandmarker, {
       baseOptions: { modelAssetPath: src.hand }, runningMode: 'VIDEO', numHands: 2,
       minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    });
-    this.face = await make(lib.FaceLandmarker, {
+    }));
+    this.face = await withTimeout(make(lib.FaceLandmarker, {
       baseOptions: { modelAssetPath: src.face }, runningMode: 'VIDEO', numFaces: 1,
       outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
       minFaceDetectionConfidence: 0.45, minFacePresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    });
+    }));
     this.ready = true;
   }
 

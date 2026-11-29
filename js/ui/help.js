@@ -75,7 +75,7 @@ export class Help {
   open() { this.render(); this.el.hidden = false; app.audio.swell(330, { vel: 0.4 }); }
   close() { this.el.hidden = true; }
   update() {
-    const st = app.ui.targetEl('help-close', this.closeEl, { layer: 'help', tip: 'close' });
+    const st = app.ui.targetEl('help-close', this.closeEl, { release: true, layer: 'help', tip: 'close' });
     if (st.selected) app.overlays.close();
   }
 }

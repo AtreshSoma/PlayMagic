@@ -1,4 +1,5 @@
-// Fictional global challengers that pre-populate the Hall of Weavers.
+// The Rival Spirits: fictional players that pre-populate the leaderboard (clearly labelled as
+// such in the UI, so nobody mistakes them for real people).
 export const CHALLENGERS = [
   { name: 'Seren Valemont', city: 'Cardiff', emblem: '☽', scores: { weaver: 5210, constellations: 2480, echoes: 3120 } },
   { name: 'Kaito Mizuhara', city: 'Sapporo', emblem: '✶', scores: { weaver: 4870, constellations: 2610, echoes: 2760 } },
@@ -16,19 +17,16 @@ export const CHALLENGERS = [
   { name: 'Tomasz Wilk', city: 'Kraków', emblem: '✧', scores: { weaver: 960, constellations: 760, echoes: 880 } },
 ];
 
-// Scores for the newer games, derived so each challenger keeps a consistent skill profile.
+// Scores for the newer games. Each game has its own score scale (Beat Bloom multiplies every
+// note, Neon Rails counts metres…), so the top Rival Spirit is pinned to a strong-but-beatable
+// run measured for that game, and every other spirit keeps the same skill profile below it.
+// (Before, all games were derived from Weaver's numbers: a first-place Rally or a decent Beat
+// run ranked #1 at once, while other boards were out of reach.)
+const TOP = { lightmirror: 6200, gate: 4200, starcatcher: 3400, slice: 4600, runner: 6800, beat: 52000, rails: 7400, kingdom: 3600, rally: 8600, keeper: 4800, echo: 3200 };
+const W0 = CHALLENGERS[0].scores.weaver, E0 = CHALLENGERS[0].scores.echoes;
 for (const c of CHALLENGERS) {
-  const w = c.scores.weaver, e = c.scores.echoes;
-  c.scores.lightmirror = Math.round((w * 0.92 + e * 0.3) / 10) * 10;
-  c.scores.gate = Math.round((e * 0.85 + w * 0.15) / 10) * 10;
-  c.scores.starcatcher = Math.round((w * 0.45 + e * 0.35) / 10) * 10;
-  c.scores.slice = Math.round((w * 0.7 + e * 0.2) / 10) * 10;
-  c.scores.runner = Math.round((w * 1.1 + e * 0.4) / 10) * 10;
-  c.scores.beat = Math.round((w * 0.9 + e * 0.6) / 10) * 10;
-  c.scores.rails = Math.round((w * 1.3 + e * 0.5) / 10) * 10;
-  c.scores.kingdom = Math.round((w * 0.8 + e * 0.5) / 10) * 10;
-  c.scores.rally = Math.round((w * 0.9 + e * 0.4) / 10) * 10;
-  c.scores.keeper = Math.round((w * 0.5 + e * 0.4) / 10) * 10;
+  const skill = 0.7 * (c.scores.weaver / W0) + 0.3 * (c.scores.echoes / E0); // 1 for the top spirit
+  for (const [g, top] of Object.entries(TOP)) c.scores[g] = Math.round((top * skill) / 10) * 10;
 }
 
 export { GAMES } from '../games/catalog.js';

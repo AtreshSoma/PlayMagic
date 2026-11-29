@@ -359,6 +359,16 @@ body[data-scene="hub"] #home { opacity: 1; visibility: visible; pointer-events: 
 .w-back svg { width: 16px; height: 16px; }
 .w-back:hover { background: rgba(255,255,255,.16); transform: translateY(-1px); }
 .w-back:focus-visible { outline: 4px solid var(--mint); outline-offset: 3px; }
+/* hold-to-leave: a ring fills around the button while it is pressed */
+.w-back { position: relative; --p: 0; }
+.w-back::after {
+  content: ''; position: absolute; inset: -4px; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(var(--mint) calc(var(--p) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  opacity: 0; transition: opacity .15s ease;
+}
+.w-back.holding::after { opacity: 1; }
 
 /* creator credit */
 .home-shell { position: relative; }

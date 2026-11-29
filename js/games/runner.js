@@ -22,6 +22,7 @@ const JUMP_TIME = 0.62;
 export class RunnerGame extends GameBase {
   constructor() {
     super('runner', 'Starlight Run');
+    this.trackNeeds = 'any';
     this.duration = Infinity; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false };
     this.cues = [{ cue: 'steer', key: '← →' }, { cue: 'flick', key: '↑' }, { cue: 'tilt', cam: true }];

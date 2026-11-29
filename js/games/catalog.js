@@ -28,6 +28,8 @@ export const CATALOG = [
     how: 'Your hands are mirrors: tilt them to bounce the beam', howMouse: 'Move the mirror · scroll or Q/E to turn · click to pin' },
   { id: 'gate', group: 'skill', needs: 'Hands + face', name: 'Gesture Gate', blurb: 'Match the pose before it reaches the ring', tag: 'Reflex', cue: 'peace', accent: '#ff9be8', scored: true,
     how: 'Make the gesture shown on the glowing token', howMouse: 'Tap the matching pose, or H P F T 1 2' },
+  { id: 'echo', group: 'skill', needs: 'Hands + face', name: 'Pose Echo', blurb: 'Remember the pose sequence and echo it back', tag: 'New', cue: 'peace', accent: '#c9a8ff', scored: true,
+    how: 'Watch the sequence of poses · make each pose back in order · each round adds one more', howMouse: 'Watch the sequence · tap the stones in order, or press H P F T' },
   { id: 'starcatcher', group: 'arcade', needs: 'Face', name: 'Star Catcher', blurb: 'Catch falling stars, shield your crystal', tag: 'Arcade', cue: 'tilt', accent: '#ffe27a', scored: true,
     how: 'Tilt your head (or wink) toward a star to catch it · open your mouth to shield', howMouse: 'Z / X or tap a side to catch · Space shields' },
   { id: 'sculptor', group: 'create', needs: 'One hand', name: 'Gravity Sculptor', blurb: 'Spin planets into orbit', tag: 'Sandbox', cue: 'flick', accent: '#b69bff', scored: false,

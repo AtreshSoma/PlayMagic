@@ -20,6 +20,14 @@ import { TAU, clamp, rgba, dist, pick } from '../core/util.js';
 const BPM = 104, BEAT = 60 / BPM;
 const LEAD = 1.5;            // seconds a note travels before it lands
 const PERFECT = 0.06, GOOD = 0.14;
+/**
+ * How late each input arrives, in seconds. A camera hand is seen ~60–120 ms after it moves
+ * (exposure + inference + smoothing), so without this offset camera players were judged
+ * "late" on every note. Pointer and keys arrive almost at once.
+ */
+const LATENCY = { cam: 0.09, mouse: 0.025, key: 0.015 };
+/** Backing-track events are scheduled this far ahead on the audio clock, so a slow frame never makes the beat stumble. */
+const LOOKAHEAD = 0.12;
 const PADS = [
   { fx: 0.2, fy: 0.42, col: '#ff7ad9', key: 'KeyD', label: 'D', note: 0 },
   { fx: 0.38, fy: 0.7, col: '#ffd36e', key: 'KeyF', label: 'F', note: 2 },
@@ -52,10 +60,12 @@ function makeChart() {
 export class BeatGame extends GameBase {
   constructor() {
     super('beat', 'Beat Bloom');
+    this.trackNeeds = 'hand';
     this.maxLives = 0;
     this.duration = (4 + BARS * 4 + 4) * BEAT;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'reach', key: 'Click' }, { cue: 'twoPalms', key: 'D F J K' }];
+    this.needs = { face: false }; // hands only: the face model is skipped while this game runs
   }
 
   playCoach() {
@@ -68,7 +78,7 @@ export class BeatGame extends GameBase {
     this.chart = makeChart(); this.songT = -0.4; this.beatIdx = 0; this.halfIdx = 0;
     this.perfect = 0; this.good = 0; this.misses = 0; this.melody = 0;
     this.padState = PADS.map(() => ({ inside: false, flash: 0, judge: null, judgeT: 0, keyWas: false, lastHit: -9 }));
-    this.pulse = 0;
+    this.pulse = 0; this.pulseAt = [];
   }
 
   onStart() { app.audio.duckPad(0.15); }
@@ -81,18 +91,21 @@ export class BeatGame extends GameBase {
 
   /** Backing track: kick on beats, hat on off-beats, a bass note per bar. */
   music() {
-    while (this.halfIdx * BEAT / 2 <= this.songT) {
-      const h = this.halfIdx, beat = h / 2;
+    // schedule every half-beat that falls inside the look-ahead window at its exact time
+    while (this.halfIdx * BEAT / 2 <= this.songT + LOOKAHEAD) {
+      const h = this.halfIdx, beat = h / 2, when = Math.max(0, h * BEAT / 2 - this.songT);
       if (h % 2 === 0) {
-        app.audio.thump(beat % 4 === 0 ? 0.75 : 0.5);
-        if (beat % 4 === 0) app.audio.pluck(mtof(BASS[Math.floor(beat / 4) % 4]), { vel: 0.5, dur: BEAT * 3.5, bright: 0.2 });
-        this.pulse = 1;
-      } else app.audio.tickHat(0.3);
+        app.audio.thump(beat % 4 === 0 ? 0.75 : 0.5, 0, when);
+        if (beat % 4 === 0) app.audio.pluck(mtof(BASS[Math.floor(beat / 4) % 4]), { vel: 0.5, dur: BEAT * 3.5, bright: 0.2, when });
+        this.pulseAt.push(h * BEAT / 2);
+      } else app.audio.tickHat(0.3, 0, when);
       this.halfIdx++;
     }
+    // the visual pulse fires when its kick actually sounds
+    while (this.pulseAt.length && this.pulseAt[0] <= this.songT) { this.pulseAt.shift(); this.pulse = 1; }
   }
 
-  /** Is pad i being tapped this frame (by hand entry/punch, click or key)? */
+  /** Is pad i being tapped this frame? Returns the input kind ('cam' | 'mouse' | 'key') or false. */
   taps(dt) {
     const inp = app.input, out = PADS.map(() => false);
     PADS.forEach((pd, i) => {
@@ -102,15 +115,15 @@ export class BeatGame extends GameBase {
         if (!h.present) continue;
         if (dist(h.x, h.y, x, y) < r * 1.25 || dist(h.palmX, h.palmY, x, y) < r * 1.1) { inside = true; if (h.speed > 900) punch = true; }
       }
-      if ((inside && !st.inside) || (punch && this.songT - st.lastHit > 0.18)) out[i] = true;
+      if ((inside && !st.inside) || (punch && this.songT - st.lastHit > 0.18)) out[i] = 'cam';
       st.inside = inside;
       const kd = inp.fb.held(pd.key);
-      if (kd && !st.keyWas) out[i] = true;
+      if (kd && !st.keyWas) out[i] = 'key';
       st.keyWas = kd;
     });
     for (const e of inp.events) {
       if (e.type !== 'pinchStart') continue;
-      PADS.forEach((_, i) => { const { x, y, r } = this.padPos(i); if (dist(e.x, e.y, x, y) < r * 1.3) out[i] = true; });
+      PADS.forEach((_, i) => { const { x, y, r } = this.padPos(i); if (dist(e.x, e.y, x, y) < r * 1.3) out[i] = e.hand === 'Mouse' ? 'mouse' : 'cam'; });
     }
     return out;
   }
@@ -140,16 +153,17 @@ export class BeatGame extends GameBase {
     const taps = this.taps(dt);
     taps.forEach((tap, i) => {
       if (!tap) return;
+      const at = this.songT - (LATENCY[tap] || 0); // when the player actually moved
       let best = null, bd = Infinity;
       for (const n of this.chart) {
         if (n.pad !== i || n.hit || n.missed) continue;
-        const d = this.songT - n.t;
+        const d = at - n.t;
         if (Math.abs(d) <= GOOD && Math.abs(d) < bd) { bd = Math.abs(d); best = n; }
       }
-      if (best) this.judge(best, this.songT - best.t);
+      if (best) this.judge(best, at - best.t);
     });
     for (const n of this.chart) {
-      if (n.hit || n.missed || this.songT - n.t <= GOOD + 0.04) continue;
+      if (n.hit || n.missed || this.songT - n.t <= GOOD + LATENCY.cam + 0.04) continue;
       n.missed = true; this.misses++;
       this.breakCombo();
       const st = this.padState[n.pad]; st.judge = 'Miss'; st.judgeT = 0.5;

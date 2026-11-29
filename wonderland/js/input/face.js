@@ -139,7 +139,7 @@ export class FaceTracker {
 
   /** Down-and-up (or up-and-down) within ~1 s. Holding the head down is not a nod. */
   detectNod(p, now, emit) {
-    const s = this.nod, A = 0.05;
+    const s = this.nod, A = 0.07; // a deliberate dip (0.05 also caught glances down)
     if (!s.armed) {
       if (Math.abs(p) > A) { s.armed = true; s.dir = sign(p); s.t0 = now; }
     } else {

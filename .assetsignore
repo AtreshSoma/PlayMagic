@@ -11,3 +11,12 @@ node_modules
 .git
 .DS_Store
 .npmrc
+# never publish working files
+output
+.impeccable
+tests
+wonderland/scripts
+package.json
+README.md
+wonderland/README.md
+js/games/retired

@@ -4,7 +4,7 @@
 // Each effect is a tiny closure {t, dur, draw(ctx, progress)}.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { fontStr } from '../ui/draw.js';
+import { glowText } from '../ui/draw.js';
 import { TAU, clamp, lerp, rand, rgba, easeOutCubic, easeOutBack } from '../core/util.js';
 
 export class Effects {
@@ -46,14 +46,13 @@ export class Effects {
   }
 
   text(x, y, str, { color = '#ffffff', size = 22, dur = 1.1, rise = 40, font = 'Cinzel', weight = 600 } = {}) {
+    // Drawn from the cached glow-text sprite and scaled for the pop, instead of a live
+    // shadowBlur (one of the most expensive canvas operations) on every popup, every frame.
     this.add(dur, (ctx, p) => {
       const a = p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85;
-      const s = p < 0.15 ? easeOutBack(p / 0.15) : 1;
-      ctx.globalAlpha = clamp(a);
-      ctx.font = fontStr(weight, size * s, font);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = color; ctx.shadowBlur = 18;
-      ctx.fillStyle = color; ctx.fillText(str, x, y - rise * easeOutCubic(p));
+      const s = Math.max(0.01, p < 0.15 ? easeOutBack(p / 0.15) : 1);
+      ctx.translate(x, y - rise * easeOutCubic(p)); ctx.scale(s, s);
+      glowText(ctx, str, 0, 0, { size, color, glow: color, font, weight, alpha: clamp(a), blur: 18 });
     });
   }
 

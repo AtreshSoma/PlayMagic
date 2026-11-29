@@ -22,22 +22,32 @@ export class IntroScene {
     app.hud.hint('');
     const begin = (camera) => {
       if (this.state !== 'await') return;
-      window.removeEventListener('pointerdown', onPointer);
-      window.removeEventListener('keydown', onKey);
       this.state = 'loading';
       app.actions.awaken(camera);
     };
+    // While the camera and models load, the mouse orb stays live: one click (or M / Esc)
+    // switches to the mouse at once instead of waiting on a slow download.
     const onPointer = (e) => {
       if (e.button !== 0) return;
       const g = this.geo();
+      if (this.state === 'loading') { if (dist(e.clientX, e.clientY, g.mx, g.my) < g.mr * 2.2) app.actions.cancelCamera(); return; }
+      if (this.state !== 'await') return;
       if (dist(e.clientX, e.clientY, g.kx, g.ky) < g.kr * 1.8) { this.state = 'kids'; return app.actions.enterKidsRealm(); }
       if (dist(e.clientX, e.clientY, g.mx, g.my) < g.mr * 2.2) begin(false);
       else begin(true);
     };
-    const onKey = (e) => { if (e.code === 'KeyK') { this.state = 'kids'; return app.actions.enterKidsRealm(); } if (e.code === 'KeyF' || e.code === 'KeyM') begin(false); else if (e.code === 'Enter' || e.code === 'Space') begin(true); };
+    const onKey = (e) => {
+      if (this.state === 'loading') { if (e.code === 'KeyM' || e.code === 'Escape') app.actions.cancelCamera(); return; }
+      if (this.state !== 'await') return;
+      if (e.code === 'KeyK') { this.state = 'kids'; return app.actions.enterKidsRealm(); }
+      if (e.code === 'KeyF' || e.code === 'KeyM') begin(false); else if (e.code === 'Enter' || e.code === 'Space') begin(true);
+    };
+    this.detach?.();
     window.addEventListener('pointerdown', onPointer);
     window.addEventListener('keydown', onKey);
+    this.detach = () => { window.removeEventListener('pointerdown', onPointer); window.removeEventListener('keydown', onKey); this.detach = null; };
   }
+  exit() { this.detach?.(); }
 
   setStatus(s) { this.status = s; }
   update(dt) { this.t += dt; }
@@ -56,8 +66,15 @@ export class IntroScene {
     if (loading) {
       glowText(ctx, this.status || 'Getting ready…', cx, cy + r + 50, { size: 19, font: 'Cormorant Garamond', weight: 600, alpha: 0.9 });
       glowText(ctx, 'If your browser asks, allow the camera', cx, cy + r + 78, { size: 13, font: 'Inter', weight: 500, alpha: 0.55, blur: 0 });
+      // escape hatch: appears after a moment so a fast load never shows it
+      const k = clamp((t - (this.loadT ??= t) - 2.5) * 2);
+      if (k > 0) {
+        drawOrb(ctx, mx, my, mr, { hover: overMouse ? 1 : 0, pulse: 0, dwell: 0, hold: 0 }, { glyph: '⌖', glyphSize: 20 });
+        glowText(ctx, 'Taking a while? Use the mouse instead (M)', mx, my + mr + 20, { size: 13, font: 'Inter', weight: 500, alpha: k * (overMouse ? 1 : 0.7), blur: 0 });
+      }
       return;
     }
+    this.loadT = undefined;
     const a = overSigil ? 1 : 0.65 + 0.35 * Math.sin(t * 2.4);
     glowText(ctx, 'CLICK THE SIGIL TO START', cx, cy + r + 44, { size: 14, font: 'Inter', weight: 600, spacing: 3, alpha: a, blur: 10 });
     glowText(ctx, 'Uses your camera to see your hands and face. Nothing leaves this device.', cx, cy + r + 72, { size: 16, font: 'Cormorant Garamond', weight: 400, color: rgba('#ffffff', 0.62), blur: 0 });

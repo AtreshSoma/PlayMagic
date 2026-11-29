@@ -52,6 +52,7 @@ function buildTrack() {
 export class RallyGame extends GameBase {
   constructor() {
     super('rally', 'Nebula Rally');
+    this.trackNeeds = 'any';
     this.duration = Infinity; this.maxLives = 0;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'twoPalms', key: '← →' }, { cue: 'tiltHand', cam: true }, { cue: 'pinch', key: 'Space' }];

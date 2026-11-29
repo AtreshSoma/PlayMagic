@@ -65,7 +65,7 @@ export class Dock {
   }
 
   update(dt) {
-    const hidden = app.scenes.name === 'intro' || app.scenes.name === 'calibration';
+    const hidden = app.scenes.name === 'intro';
     if (this.el.classList.contains('hidden') !== hidden) this.el.classList.toggle('hidden', hidden);
     if (hidden) return;
     // Rectangles are re-measured a few times a second, or at once while the dock is scaling.
