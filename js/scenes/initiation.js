@@ -34,7 +34,7 @@ export class InitiationScene {
 
   _begin() {
     const s = STEPS[this.i], W = app.W, H = app.H;
-    this.phase = 'active'; this.successT = 0;
+    this.phase = 'active'; this.successT = 0; this.stepT = 0; this.hinted = false;
     this.stars = [[0.28, 0.3], [0.72, 0.26], [0.5, 0.52]].map(([x, y]) => ({ x: x * W, y: y * H, lit: false, glow: 0 }));
     this.orb = { x: W * 0.5, y: H * 0.4, r: 38, grabbed: false, glow: 0 };
     this._card(s.icon, s.title, app.mode === 'camera' ? s.cam : s.mouse);
@@ -44,6 +44,12 @@ export class InitiationScene {
     e.step.textContent = `Step ${this.i + 1} of ${STEPS.length}`;
     e.icon.innerHTML = ICONS[icon]; e.title.textContent = title; e.text.textContent = text; e.alt.textContent = '';
     e.pips.innerHTML = STEPS.map((_, k) => `<i class="${k < this.i ? 'done' : k === this.i ? 'now' : ''}"></i>`).join('');
+  }
+
+  /** Window resized: keep the stars and the orb on screen. */
+  onResize(sx, sy) {
+    for (const s of this.stars || []) { s.x *= sx; s.y *= sy; }
+    if (this.orb) { this.orb.x *= sx; this.orb.y *= sy; }
   }
 
   _succeed(x, y) {
@@ -71,6 +77,14 @@ export class InitiationScene {
     if (inp.events.some((e) => e.type === 'swipe' && e.dir === 'right')) { app.audio.whoosh(1); return this._next(); }
     if (this.phase === 'success') { this.successT += dt; if (this.successT > 1.2) this._next(); return; }
     const key = STEPS[this.i].key, c = inp.cursor;
+    // Stuck on a step (no face found, a smile not read)? After a while, say how to move on.
+    this.stepT += dt;
+    if (!this.hinted && this.stepT > (key === 'smile' ? 6 : 12)) {
+      this.hinted = true;
+      this.els.alt.textContent = app.mode === 'camera'
+        ? (key === 'smile' && !inp.face.present ? 'The camera can’t see your face yet: face the screen in good light. ' : '') + 'Or swipe right to skip this step, or pinch Home (top-left) to skip the tutorial.'
+        : 'Press → to skip this step, or Esc to skip the tutorial.';
+    }
 
     if (key === 'touch') {
       for (const s of this.stars) {

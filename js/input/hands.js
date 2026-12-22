@@ -15,6 +15,7 @@
 import { app } from '../core/app.js';
 import { mapper } from './mapper.js';
 import { HandFilter } from './handfilter.js';
+import { TUNE } from './tuning.js';
 import { Smooth2, alphaFor, clamp, angleWrap } from '../core/util.js';
 
 const TIP = [4, 8, 12, 16, 20];
@@ -54,16 +55,39 @@ export class HandTracker {
   update(result, stamp, dt, t, events) {
     if (!result || stamp === this.lastStamp) return;
     this.lastStamp = stamp;
-    const seen = { Left: false, Right: false };
-    const n = result.landmarks?.length || 0;
-    for (let i = 0; i < n; i++) {
-      const cat = (result.handednesses || result.handedness)?.[i]?.[0];
-      let label = cat?.categoryName === 'Left' ? 'Left' : 'Right';
-      if (seen[label]) label = label === 'Left' ? 'Right' : 'Left';
-      seen[label] = true;
-      this._ingest(this.hands[label], result.landmarks[i], t, events);
+    const n = result.landmarks?.length || 0, seen = { Left: false, Right: false };
+    for (const i of this._match(result, n)) {
+      seen[i.label] = true;
+      this._ingest(this.hands[i.label], result.landmarks[i.i], t, events);
     }
     for (const k of ['Left', 'Right']) if (!seen[k]) this.hands[k].lostT += 0.034;
+  }
+
+  /**
+   * Which tracked hand is each detection? A hand already on screen keeps its identity by position:
+   * MediaPipe's left / right guess can flip mid-movement, and that used to drop a held pinch.
+   * With two players in view, only the two hands already tracked (or the first two seen) are used.
+   */
+  _match(result, n) {
+    const out = [], left = [], free = new Set(['Left', 'Right']), p = { x: 0, y: 0 }, pairs = [];
+    for (let i = 0; i < n; i++) {
+      left.push(i);
+      const L = result.landmarks[i]; mapper.toScreen((L[0].x + L[9].x) / 2, (L[0].y + L[9].y) / 2, p);
+      for (const k of free) {
+        const h = this.hands[k]; if (!h.present) continue;
+        const d = Math.hypot((h.raw[0].x + h.raw[9].x) / 2 - p.x, (h.raw[0].y + h.raw[9].y) / 2 - p.y);
+        if (d < Math.max(app.W, app.H) * TUNE.sameHand) pairs.push({ i, label: k, d });
+      }
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    for (const q of pairs) if (free.has(q.label) && left.includes(q.i)) { out.push(q); free.delete(q.label); left.splice(left.indexOf(q.i), 1); }
+    for (const i of left) {
+      if (!free.size) break;
+      const says = (result.handednesses || result.handedness)?.[i]?.[0]?.categoryName === 'Left' ? 'Left' : 'Right';
+      const label = free.has(says) ? says : [...free][0];
+      out.push({ i, label }); free.delete(label);
+    }
+    return out;
   }
 
   _ingest(h, L, t, events) {
@@ -88,10 +112,10 @@ export class HandTracker {
 
     // Pinch with hysteresis (enter < .34, exit > .5). An index folded into the palm means fist, not pinch.
     const wasPinch = h.pinch;
-    if (!h.pinch && pd < 0.34 && !deep(1)) h.pinch = true;
-    else if (h.pinch && pd > 0.5) {
+    if (!h.pinch && pd < TUNE.pinchOn && !deep(1)) h.pinch = true;
+    else if (h.pinch && pd > TUNE.pinchOff) {
       h.poseT.unpinch += sdt;
-      if (h.poseT.unpinch > 0.05) h.pinch = false;
+      if (h.poseT.unpinch > TUNE.pinchOffHold) h.pinch = false;
     } else h.poseT.unpinch = 0;
 
     // Thumb: extended away from the index knuckle and pointing up (image y grows downward).
@@ -109,11 +133,11 @@ export class HandTracker {
     h.poseT.peace = peaceRaw ? h.poseT.peace + sdt : 0;
     h.poseT.thumb = thumbRaw ? h.poseT.thumb + sdt : 0;
     const wasOpen = h.open;
-    h.open = h.poseT.open > 0.07;
-    h.pointing = h.poseT.point > 0.07 && !h.peace;
-    h.fist = h.poseT.fist > 0.1;
-    h.peace = h.poseT.peace > 0.1;
-    h.thumbsUp = h.poseT.thumb > 0.12;
+    h.open = h.poseT.open > TUNE.poseHold;
+    h.peace = h.poseT.peace > TUNE.peaceHold;
+    h.pointing = h.poseT.point > TUNE.poseHold && !h.peace;
+    h.fist = h.poseT.fist > TUNE.fistHold;
+    h.thumbsUp = h.poseT.thumb > TUNE.thumbHold;
     // Wrist angle in screen space (mirrored like the reflection). 0 = fingers up, + = tipped clockwise.
     const a0 = h.raw[0], a9 = h.raw[9];
     h.rawAngle = Math.atan2(a9.x - a0.x, -(a9.y - a0.y));
@@ -183,19 +207,22 @@ export class HandTracker {
     this.swipeCool -= dt;
     const h = [this.hands.Right, this.hands.Left].find((x) => x.present && x.primary)
       || [this.hands.Right, this.hands.Left].find((x) => x.present);
-    if (!h || h.pinch || h.pointing || h.fist || h.peace || h.thumbsUp) { this.swipeHist.length = 0; return; }
+    if (!h || h.pinch || h.pointing || h.fist || h.peace || h.thumbsUp) { this.swipeHist.length = 0; this.swipeHand = null; return; }
+    // History belongs to one hand: when the cursor hops to the other hand (one of two hands
+    // left the frame), the palm jump across the screen must never read as a swipe.
+    if (h !== this.swipeHand || h.fresh) { this.swipeHist.length = 0; this.swipeHand = h; }
     this.swipeHist.push({ t, x: h.palmX, y: h.palmY });
-    while (this.swipeHist.length && t - this.swipeHist[0].t > 0.26) this.swipeHist.shift();
+    while (this.swipeHist.length && t - this.swipeHist[0].t > TUNE.swipeWindow) this.swipeHist.shift();
     if (this.swipeCool > 0 || this.swipeHist.length < 4) return;
     const a = this.swipeHist[0], b = this.swipeHist[this.swipeHist.length - 1];
     const dx = b.x - a.x, dy = b.y - a.y;
     const W = app.W, H = app.H;
     let dir = null;
-    if (Math.abs(dx) > W * 0.24 && Math.abs(dx) > Math.abs(dy) * 2.2) dir = dx > 0 ? 'right' : 'left';
-    else if (dy < -H * 0.3 && Math.abs(dy) > Math.abs(dx) * 2.2) dir = 'up';
+    if (Math.abs(dx) > W * TUNE.swipeX && Math.abs(dx) > Math.abs(dy) * TUNE.swipeStraight) dir = dx > 0 ? 'right' : 'left';
+    else if (dy < -H * TUNE.swipeY && Math.abs(dy) > Math.abs(dx) * TUNE.swipeStraight) dir = 'up';
     if (dir) {
       events.push({ type: 'swipe', dir, x: b.x, y: b.y });
-      this.swipeCool = 0.9;
+      this.swipeCool = TUNE.swipeCooldown;
       this.swipeHist.length = 0;
     }
   }

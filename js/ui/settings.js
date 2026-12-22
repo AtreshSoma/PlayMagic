@@ -19,6 +19,7 @@ export class Settings extends Panel {
       ${seg('Effects', INTENSITIES.map((q, i) => ['fx:' + i, q.label]), 'fx:' + s.intensity)}
       ${seg(`Your picture${cam ? '' : ' <small>needs the camera</small>'}`, MIRROR_MODES.map((m) => ['mirror:' + m.key, m.label]), 'mirror:' + app.mirror.mode)}
       ${seg('Picture quality', [['quality:auto', 'Automatic'], ['quality:high', 'High'], ['quality:saver', 'Save battery']], 'quality:' + (s.quality || 'auto'))}
+      ${seg('Main hand', [['hand:left', 'Left'], ['hand:right', 'Right']], 'hand:' + (s.mainHand || 'right'))}
       ${seg('Winks', [['wink:off', 'Normal'], ['wink:on', 'Swap left and right']], s.swapWinks ? 'wink:on' : 'wink:off')}
       <div class="panel-foot"><button type="button" class="btn" data-k="moves">Moves you have found</button><button type="button" class="btn" data-k="tutorial">Replay the tutorial</button></div></div>`;
   }
@@ -32,6 +33,7 @@ export class Settings extends Panel {
     else if (kind === 'fx') A.setIntensity(+val);
     else if (kind === 'quality') app.setQuality(val);
     else if (kind === 'mirror') { app.mirror.setMode(val); app.store.setting('mirror', val); }
+    else if (kind === 'hand') app.store.setting('mainHand', val);
     else if (kind === 'wink') app.store.setting('swapWinks', val === 'on');
     else if (kind === 'vol') { const v = VOLUMES.find((x) => x.key === val); app.audio.setMuted(v.v === 0); app.store.setting('muted', v.v === 0); if (v.v) { app.audio.setVolume(v.v); app.store.setting('volume', v.v); } A.syncUi(); }
     else if (kind === 'tutorial') { app.overlays.close(); app.scenes.go('initiation'); return; }

@@ -21,9 +21,10 @@ export class KeeperGame extends GameBase {
   constructor() {
     super('keeper', 'Comet Keeper');
     this.pad = { left: ['left'], right: ['right'] }; // finger buttons (js/ui/touchpad.js)
+    this.trackNeeds = 'hand';
     this.duration = 70; this.maxLives = 5;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
-    this.cues = [{ cue: 'open', key: 'Move' }, { cue: 'twoPalms', key: 'Move' }, { cue: 'shake', key: '← →' }];
+    this.cues = [{ cue: 'open', key: 'Move' }, { cue: 'twoPalms', cam: true }, { cue: 'shake', key: '← →' }];
   }
 
   playCoach() {
@@ -34,10 +35,12 @@ export class KeeperGame extends GameBase {
 
   enter() {
     super.enter();
-    this.prevMirror = app.mirror.mode;
+    // "Play again" re-enters without exit(): remember the player's own view only once,
+    // or the forced outline would be "restored" instead of their choice.
+    if (this.prevMirror == null) this.prevMirror = app.mirror.mode;
     if (app.mode === 'camera' && app.mirror.mode === 'void') app.mirror.setMode('ethereal');
   }
-  exit() { super.exit(); if (this.prevMirror) app.mirror.setMode(this.prevMirror); }
+  exit() { super.exit(); if (this.prevMirror != null) app.mirror.setMode(this.prevMirror); this.prevMirror = null; }
 
   reset() { this.comets = []; this.spawnT = 1; this.blocks = 0; this.headX = app.W / 2; this.flight = 1.7; }
 
@@ -47,6 +50,11 @@ export class KeeperGame extends GameBase {
     if (app.mode === 'camera' && f.present) return { x: f.x, y: f.y, r: Math.max(60, f.width * 0.75) };
     return { x: this.headX, y: app.H * 0.38, r: 70 };
   }
+
+  /** The head a dark meteor landing at (x, y) is judged against (Duo: the nearest player). */
+  headNear() { return this.head(); }
+  /** Head markers to draw (Duo: one per player). */
+  headMarkers() { return [this.head()]; }
 
   spawn() {
     const W = app.W, H = app.H, elapsed = this.duration - this.time, roll = Math.random();
@@ -81,14 +89,17 @@ export class KeeperGame extends GameBase {
       if (c.done || c.t < c.T) continue;
       c.done = true;
       if (c.kind === 'dark') {
-        const h = this.head();
-        if (dist(h.x, h.y, c.tx, c.ty) < h.r + 20) { this.loseLife(c.tx, c.ty - 60); app.audio.boom(0.7); app.fx.text(c.tx, c.ty - 90, 'Dodge the dark ones!', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 700 }); }
+        const h = this.headNear(c.tx, c.ty);
+        if (dist(h.x, h.y, c.tx, c.ty) < h.r + 20 && elapsed < 8) { this.breakCombo(); app.audio.boom(0.5); app.fx.text(c.tx, c.ty - 90, 'Move away from the dark ones!', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 700 }); }
+        else if (dist(h.x, h.y, c.tx, c.ty) < h.r + 20) { this.loseLife(c.tx, c.ty - 60); app.audio.boom(0.7); app.fx.text(c.tx, c.ty - 90, 'Dodge the dark ones!', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 700 }); }
         else { this.score += 30 * this.mult; this.hit(); app.fx.text(c.tx, c.ty, `Dodged! +${30 * this.mult}`, { color: '#c9a8ff', size: 18 }); app.audio.whoosh(1); }
         continue;
       }
       const near = gloves.filter((g) => dist(g.x, g.y, c.tx, c.ty) < c.r * 1.15).length;
-      const need = c.kind === 'gold' && app.mode === 'camera' && app.input.hands.filter((h) => h.present).length >= 2 ? 2 : 1;
+      const need = c.kind === 'gold' && app.mode === 'camera' && gloves.length >= 2 ? 2 : 1;
       if (near >= need) this.block(c);
+      // Warm-up: the first few comets teach the ring without costing a light.
+      else if (elapsed < 8) { this.breakCombo(); app.audio.miss(); app.fx.text(c.tx, c.ty - 50, 'Reach the ring!', { color: '#ffffff', size: 16, font: 'Inter', weight: 700 }); }
       else { this.loseLife(c.tx, c.ty - 50); app.fx.flash('#ffffff', 0.15); }
     }
     this.comets = this.comets.filter((c) => !c.done || c.t < c.T + 0.4);
@@ -106,7 +117,10 @@ export class KeeperGame extends GameBase {
     app.fx.shake = 0.4;
   }
 
-  resultTitle() { return `${this.blocks} saves`; }
+  /** The line under the score. */
+  status() { return `${this.blocks} ${this.blocks === 1 ? 'save' : 'saves'}`; }
+
+  resultTitle() { return `${this.blocks} ${this.blocks === 1 ? 'save' : 'saves'}`; }
 
   drawBack(ctx) {
     if (this.state === 'intro') return;
@@ -121,9 +135,11 @@ export class KeeperGame extends GameBase {
     }
     ctx.restore();
     // head marker (dark meteors aim here)
-    const h = this.head(), danger = this.comets.some((c) => c.kind === 'dark' && !c.done);
-    ctx.save(); ctx.strokeStyle = rgba(danger ? '#e0ccff' : '#ffffff', danger ? 0.7 + 0.3 * Math.sin(t * 10) : 0.3); ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
-    ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke(); ctx.restore();
+    const danger = this.comets.some((c) => c.kind === 'dark' && !c.done);
+    for (const h of this.headMarkers()) {
+      ctx.save(); ctx.strokeStyle = rgba(danger ? '#e0ccff' : '#ffffff', danger ? 0.7 + 0.3 * Math.sin(t * 10) : 0.3); ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke(); ctx.restore();
+    }
     // comets: target ring brightens as impact nears; comet grows from deep space
     for (const c of this.comets) {
       const p = clamp(c.t / c.T), e = p * p;
@@ -140,12 +156,12 @@ export class KeeperGame extends GameBase {
       }
     }
     // gloves
-    const list = this.gloves();
-    list.forEach((g, i) => { ctx.save(); ctx.globalAlpha = 0.7; ctx.drawImage(app.particles.spriteCanvas(this.accent), g.x - 80, g.y - 80, 160, 160); ctx.restore(); drawGlove(ctx, g.x, g.y + 10, 104, 0, list.length > 1 ? (g.x < list[1 - i].x ? -1 : 1) : g.x < app.W / 2 ? -1 : 1); });
+    const list = this.gloves().sort((a, b) => a.x - b.x);
+    list.forEach((g, i) => { ctx.save(); ctx.globalAlpha = 0.7; ctx.drawImage(app.particles.spriteCanvas(this.accent), g.x - 80, g.y - 80, 160, 160); ctx.restore(); drawGlove(ctx, g.x, g.y + 10, 104, 0, list.length === 2 ? (g.x < list[1 - i].x ? -1 : 1) : list.length > 2 ? (i % 2 ? 1 : -1) : g.x < app.W / 2 ? -1 : 1); });
   }
 
   drawFront(ctx) {
-    if (this.state === 'play') this.subHud(ctx, `${this.blocks} saves`);
+    if (this.state === 'play') this.subHud(ctx, this.status());
     super.drawFront(ctx);
   }
 }

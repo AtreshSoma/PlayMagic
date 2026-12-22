@@ -32,28 +32,29 @@ This puts about 30 MB in `wonderland/vendor/mediapipe/`, and the portal then use
 
 ## What children do
 
-**Home** is a calm two-column page: the world under the child's hand on the left (a living picture, its name, what it needs, simple numbered steps and a big **Play** button) and all seven worlds as picture cards on the right. Choosing is one simple step, just like the old jelly bubbles:
+**Home** is a calm two-column page: the world under the child's hand on the left (a living picture, its name, what it needs, simple numbered steps and a big **Play** button) and all eight worlds as picture cards on the right. Choosing is one simple step, just like the old jelly bubbles:
 
 - **Camera hand:** rest a hand on a world and a rainbow ring fills; when it's full (1 second) the world opens. A **pinch** opens it at once.
 - **Touch / mouse:** tap a world to open it (hovering the mouse previews it).
 - **Keyboard:** Tab to the world list, arrows preview, Enter opens.
 
-The header shows the camera status and a **← PlayMagic** button that returns to the main portal (mouse, touch or keyboard only, so a child's resting hand can never leave by accident). A quiet "Created by Atresh Somayajula" credit sits bottom-left.
+The header shows the camera status and a **← PlayMagic** button that returns to the main portal. It must be pressed and held for a moment (a ring fills), so a child's quick tap or resting hand can never leave by accident; Enter on the keyboard works at once. A quiet "Created by Atresh Somayajula" credit sits bottom-left.
 
 When the child comes back Home, a hand that is still resting on a world has to move before any ring can fill, so nothing reopens by accident.
 
 Inside the worlds, every control is a jelly bubble. Hold a hand over a bubble while a rainbow ring fills around it, **pinch** on it, or just tap it. A camera pinch counts as a tap everywhere, so it boops bunnies, launches snacks and pops music bubbles too. After a bubble fires, the hand has to leave before that bubble can fire again, so nothing repeats by accident. The **house** bubble, top-left, goes back Home (hold 1.5 seconds, or pinch).
 
-Every world shows a star jar with a points counter beside it. Filling the jar plays a fanfare with confetti.
+Every world shows a star jar with a points counter beside it. Filling the jar plays a fanfare with confetti and earns that world's **sticker**; Home shows each world's stickers (the sticker book).
 
 | World | Camera | Touch / mouse | Keys (for testing) |
 |---|---|---|---|
-| **Sky Painter** | Point a finger to paint. Open your palm to make the doodles come alive and swat them. Wave both hands or shake your head to clear the sky | Drag to paint. The hand bubble turns on play mode | C clears the sky |
+| **Sky Painter** | Point a finger to paint. Open your palm to make the doodles come alive and swat them. Wave both hands to clear the sky (the undo bubble brings it all back) | Drag to paint. The hand bubble turns on play mode | C clears the sky |
 | **Bunny Boop** (new) | Reach out and touch the bunnies and chicks as they pop up. Golden bunnies are worth 3 stars | Tap them | none needed |
 | **Fruit Basket** (new) | Move your hand side to side (or tilt your head) and the basket follows. Catch the falling fruit; rainbow stars are worth 3 | Move the pointer or a finger | ←/→, A/D |
 | **Hungry Monster** (new) | Touch a snack and it flies into the monster's mouth. Open your own mouth wide and the monster copies you and slurps up nearby snacks | Tap snacks. Hold the mouth bubble to slurp | 1 (hold) |
 | **Firefly Hop** | Swoop a hand upward to flap. Opening your mouth, blinking or tapping work too | Tap anywhere | Space |
 | **Cloud Glider** | Move your hand left or right to steer (or tilt your head). Make a fist or nod for a rainbow boost. Wave or shake your head for a star-magnet barrel roll | Pointer position steers, and the boost and spin bubbles appear | ←/→, W, S |
+| **Breathing Bubbles** (new) | A calm-down world: breathe in while the ring grows, then breathe out gently with your mouth open to blow a bubble. Long, slow breaths make big bubbles | Press and hold while the ring shrinks | 1 (hold) |
 | **Bubble Symphony** | Pop bubbles with any fingertip. Open your mouth wide to blow bubbles. Smile to grow flowers. Raise your eyebrows to change hats | Tap bubbles. A moon buddy wears the hats, and the mouth, smile and brows bubbles do the face magic | 1 (hold), 2 (hold), 3 |
 
 ### Sky Painter tools
@@ -61,7 +62,7 @@ Every world shows a star jar with a points counter beside it. Filling the jar pl
 - **Top row**: paint colours (rainbow first).
 - **Left column, brushes**: rainbow ribbon, glitter, slime, butterflies, neon tube and soap bubbles. Strokes are smoothed into flowing curves.
 - **Right column**: star, heart and planet stamps, then **mirror magic** (each press steps through off → 2-way → 4-way → 6-way kaleidoscope, with faint guide lines) and **trace a picture** (sparkly dotted outlines of a star, heart, smiley, house, fish and flower; dots turn gold as you cover them, and finishing one is worth 3 stars and brings up the next).
-- **Bottom-right row**: the play-mode hand, **undo** (removes the last doodle and its mirror copies), **save** (downloads the painting as a PNG with a frame and the date) and the whirlwind.
+- **Bottom-right row**: the play-mode hand, **undo** (removes the last doodle and its mirror copies, or brings back everything the last whirlwind swept away), **save** (downloads the painting as a PNG with a frame and the date) and the whirlwind.
 - Every finished doodle drops a star into the jar.
 
 Each time a world opens, a glowing cloud at the bottom shows a looping picture of the move to make: a hand swooping up, a hand reaching for a bunny, a basket following a hand, a cookie flying into the monster. It disappears as soon as the child tries the move, or after 15 seconds. No world needs winking or a long-held pose.
@@ -75,13 +76,15 @@ Press and **hold** the small lock button in the bottom-right corner for 1.5 seco
 - **Sound** on/off and **Volume**.
 - **Camera mirror**: how visible the child is inside the world, from 0% (hidden) to 100%. Bubble Symphony raises it to at least 60% so hats line up with the child's head, unless it's set to 0%.
 - **Play with**: *Camera + touch* or *Touch / mouse only*. Touch-only turns the camera off completely.
+- **Play time**: no limit, or 10 minutes to an hour. When time is up the portal winds down to a sleepy moon with a lullaby, and nothing can be started until a grown-up gives more time (**Give 10 more minutes**) or changes the limit. The count survives a reload in the same tab.
+- **Clear the sticker book** (asks twice).
 - **Leave the portal**: a link back to the host app (see `data-exit-url` below).
 
-Only these four settings are saved, in `localStorage` on this device.
+Only these settings and the sticker counts are saved, in `localStorage` on this device.
 
 ## Integrating with another web app
 
-**As a separate route (simplest).** Copy the `wonderland/` folder into your static or public directory, for example `public/wonderland/` in Vite, Next.js or CRA, and link to `/wonderland/`. The portal uses only relative URLs, so it works under any path.
+**As a separate route (simplest).** Copy the `wonderland/` folder into your static or public directory (it is self-contained: `js/shared/` holds the code PlayMagic also uses), for example `public/wonderland/` in Vite, Next.js or CRA, and link to `/wonderland/`. The portal uses only relative URLs, so it works under any path.
 
 - Set `<body data-exit-url="…">` in `wonderland/index.html` to your app's route (same origin). Remove the attribute to hide the "Leave the portal" link.
 - Before navigating to the portal, stop any camera stream your app holds. Some browsers won't hand the camera to a second user. PlayMagic's `enterKidsRealm()` in `js/main.js` shows how.
@@ -116,7 +119,8 @@ wonderland/
   js/fx/                  glow sprite cache, pooled particles, world (sky, islands, clouds, fireflies, mirror)
   js/ui/                  jelly bubble + rainbow dwell ring, icons, characters, props (stamps, vehicles, hats),
                           coach (onboarding silhouettes), hud (tracking badges, star jar), cursors, grown-up panel, title
-  js/modes/               gate, hub (Home: an accessible HTML page), painter, boop, basket, monster, firefly, glider, symphony
+  js/modes/               gate, hub (Home: an accessible HTML page), painter, boop, basket, monster, firefly, glider, symphony, breathe, rest (time limit)
+  js/shared/              shared with PlayMagic: head gestures (nod / shake), vision kit (MediaPipe loading), quality governor
 ```
 
 How the main pieces work:

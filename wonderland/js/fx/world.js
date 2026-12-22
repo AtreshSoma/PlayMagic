@@ -22,6 +22,7 @@ const PALETTES = {
   boop:     ['#0d2338', '#1d5a6a', '#4fb36a', '#c8ff8a'],
   basket:   ['#2a1040', '#7a3570', '#f08a5a', '#ffd27a'],
   monster:  ['#1a0b3a', '#4b1f7a', '#c25aa8', '#ffb3f0'],
+  breathe:  ['#0a1030', '#1c2a5e', '#3a5f9a', '#bfe6ff'],
 };
 // Christmas: snowy night skies, each world keeping its own accent.
 const XMAS = {
@@ -34,6 +35,7 @@ const XMAS = {
   boop:     ['#0c2438', '#1f5a68', '#5ba58a', '#dcffb0'],
   basket:   ['#1a1a48', '#4d3a78', '#cf7a6a', '#ffdf9a'],
   monster:  ['#121440', '#38357e', '#9a5a9c', '#ffc8ee'],
+  breathe:  ['#0a1338', '#1d3468', '#4f7fae', '#dcf2ff'],
 };
 const xmas = season === 'xmas';
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

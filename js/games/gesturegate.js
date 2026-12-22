@@ -31,9 +31,10 @@ const COOLDOWN = 0.32;  // a pose must wait this long before matching again
 export class GestureGateGame extends GameBase {
   constructor() {
     super('gate', 'Gesture Gate');
+    this.trackNeeds = 'any';
     this.duration = 75; this.maxLives = 5;
-    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, doubleBlink: false, gravity: false };
-    this.cues = [{ cue: 'peace', key: 'P' }, { cue: 'fist', key: 'F' }, { cue: 'smile', key: '1' }];
+    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, doubleBlink: false, gravity: false, puff: false, barrier: false }; // poses are answers here, not spells
+    this.cues = [{ cue: 'open', key: 'H' }, { cue: 'peace', key: 'P' }, { cue: 'fist', key: 'F' }, { cue: 'smile', key: '1' }];
     this.needsHand = false;
   }
 
@@ -160,6 +161,10 @@ export class GestureGateGame extends GameBase {
   padLayout() {
     const poses = this.pool(), n = poses.length, W = app.W, H = app.H;
     const r = clamp(W / (n * 3.2), 26, 42), gap = r * 2.6, y = H - 200;
+    if (H < 560) { // short screens: half on each side of the gate
+      const half = Math.ceil(n / 2);
+      return poses.map((pose, i) => { const left = i < half, k = left ? half - 1 - i : i - half; return { pose, x: this.cx + (left ? -1 : 1) * (this.R + 24 + r + k * gap), y: H * 0.56, r }; });
+    }
     return poses.map((pose, i) => ({ pose, x: W / 2 + (i - (n - 1) / 2) * gap, y, r }));
   }
 

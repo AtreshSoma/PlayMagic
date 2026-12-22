@@ -312,11 +312,26 @@ export class PainterMode {
   // ------------------------------------------------------------------ undo / save
   undo() {
     if (this.live.size) this.finishAll();
+    const bk = this.whirlBackup, last = this.doodles[this.doodles.length - 1];
+    if (bk && !this.whirl && (!last || last.group <= bk.group)) return this.restoreWhirl();
     if (!this.doodles.length) { app.sound.boing(0.7); return; }
     const g = this.doodles[this.doodles.length - 1].group;
     for (const d of this.doodles) if (d.group === g) app.particles.burst(d.x, d.y, 12, null, { kind: 1, speed: 200, size: 5 });
     this.doodles = this.doodles.filter((d) => d.group !== g);
     app.sound.pop(0.9); app.sound.whoosh(0.3, false, 0.08);
+  }
+
+  /** Bring back everything the last whirlwind swept away. */
+  restoreWhirl() {
+    const bk = this.whirlBackup;
+    this.whirlBackup = null;
+    for (const it of bk.items) {
+      const d = it.d;
+      d.x = it.x; d.y = it.y; d.rot = it.rot; d.vx = d.vy = d.vr = 0; d.popping = 0; d.gone = false;
+      app.particles.burst(d.x, d.y, 10, null, { kind: 1, speed: 160, size: 5 });
+    }
+    this.doodles = bk.items.map((it) => it.d).concat(this.doodles).slice(-MAX_DOODLES);
+    app.sound.chime(1.1, 0.1); app.sound.whoosh(0.4, false, 0.08);
   }
 
   savePicture() {
@@ -465,7 +480,9 @@ export class PainterMode {
     for (const id of [...this.live.keys()]) if (!seen.has(id)) { const d = this.live.get(id); if (d instanceof Doodle) this.finishStroke(id); else this.live.delete(id); }
 
     // wipe gestures
-    if (inp.has('wave') || inp.has('shake') || inp.has('wipe')) this.startWhirl();
+    // A head shake happens all the time when children laugh, so it no longer clears the sky;
+    // both hands waving (deliberate), the whirlwind bubble or C still do, and Undo brings it back.
+    if (inp.has('wave') || inp.has('wipe')) this.startWhirl();
 
     // doodle physics
     const W = app.W, H = app.H;
@@ -518,6 +535,8 @@ export class PainterMode {
   startWhirl() {
     if (this.whirl) return;
     this.finishAll();
+    // Remember the painting so the Undo bubble can bring every doodle back.
+    if (this.doodles.length) this.whirlBackup = { group: this.group, items: this.doodles.map((d) => ({ d, x: d.x, y: d.y, rot: d.rot })) };
     this.whirl = { t: 0, x: -app.W * 0.15, y: app.H * 0.5 };
     app.sound.whoosh(WHIRL_TIME * 0.9, true, 0.16);
   }

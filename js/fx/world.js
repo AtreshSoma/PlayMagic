@@ -40,6 +40,12 @@ const PLACES = {
   weaver:      { sky: ['#2c2f8f', '#7b62d6', '#ffb6c9'], orb: [0.22, 0.24, 0.06, '#fff0d0'], stars: 80, clouds: 4, air: 'fireflies', layers: [L('hills', 0.76, 0.1, '#7a63c4'), L('trees', 0.86, 0.06, '#54469e'), L('hills', 0.93, 0.03, '#40357f')] },
   pegs:        { sky: ['#0b6bb8', '#22a6c9', '#8fe6c8'], orb: [0.84, 0.18, 0.06, '#fff4c4'], clouds: 4, layers: [L('hills', 0.84, 0.06, '#2f9fa0'), L('tents', 0.92, 0.12, '#1f7f96'), L('hills', 0.96, 0.02, '#146680')] },
   sleigh:      { sky: ['#1b2f86', '#5a63c9', '#ffb59a'], orb: [0.72, 0.24, 0.11, '#fff3d4'], stars: 80, clouds: 5, layers: [L('mountains', 0.72, 0.2, '#5b62b4'), L('hills', 0.88, 0.05, '#3d4a94')] },
+  // (new places go at the end: Christmas skies are picked by position)
+  archer:      { sky: ['#2b2370', '#a04a94', '#ffb283'], orb: [0.2, 0.24, 0.07, '#fff0cf'], stars: 90, clouds: 3, air: 'fireflies', layers: [L('mountains', 0.78, 0.18, '#6d3f8f'), L('hills', 0.87, 0.06, '#4c2c78'), L('tents', 0.94, 0.1, '#3a2168'), L('hills', 0.975, 0.02, '#2b1853')] },
+  drums:       { sky: ['#3b0f58', '#b02f66', '#ff9450'], beams: ['#ffd166', '#ff7ad9', '#6fd6ff', '#ffb46b'], layers: [L('crowd', 0.93, 0.05, '#35103f')] },
+  puppets:     { sky: ['#7a3046', '#d98a52', '#ffe0a6'], orb: [0.5, 0.45, 0.3, '#fff0c8'], layers: [L('hills', 0.84, 0.06, '#a5583f'), L('curtain', 0.93, 0.13, '#b32a45')] },
+  keeperduo:   { sky: ['#10245e', '#2f62b0', '#8f8be0'], stars: 130, planets: [[0.82, 0.2, 0.08, '#ffcf6b', 1], [0.14, 0.32, 0.05, '#ff8fb0', 0]], air: 'dust', layers: [L('crystals', 0.87, 0.14, '#2f5bb0'), L('hills', 0.93, 0.04, '#1d3a82')] },
+  echo:        { sky: ['#1d1f6a', '#5a48b4', '#e0a0d0'], orb: [0.5, 0.2, 0.06, '#fff1f8'], stars: 90, clouds: 3, air: 'fireflies', layers: [L('mountains', 0.76, 0.14, '#5648a8'), L('arches', 0.88, 0.18, '#3f3390'), L('lake', 0.92, 0, '#3a48a8')] },
 };
 const XMAS_SKIES = [['#0b1f4f', '#34569f', '#c39bc4'], ['#08253f', '#1f6a7c', '#8fd0b8'], ['#141a52', '#5a4a9e', '#f0a3a8'], ['#0a1a44', '#27498c', '#9fc0ea']];
 const SNOW = ['#4c69ab', '#6b8bc8', '#86a5da', '#9ab6e4'];
@@ -56,8 +62,8 @@ export function relight(id, theme) {
   if (theme === 'xmas') {
     const n = Object.keys(PLACES).indexOf(p.id in PLACES ? p.id : 'home');
     p.sky = XMAS_SKIES[n % 4]; p.stars = 110; p.moon = true; p.air = 'snow'; p.snowy = true;
-    const keep = new Set(['city', 'crowd', 'stalactites', 'crystals', 'arches', 'castles', 'lake', 'tents']);
-    p.layers = p.layers.map((l, i) => ({ ...l, k: keep.has(l.k) ? l.k : l.k === 'mesas' ? 'mountains' : l.k === 'trees' ? 'pines' : l.k, c: keep.has(l.k) ? mix(l.c, '#1c3572', 0.55) : l.k === 'trees' || l.k === 'pines' ? '#17534a' : SNOW[Math.min(3, i + (p.layers.length < 3 ? 1 : 0))] }));
+    const keep = new Set(['city', 'crowd', 'stalactites', 'crystals', 'arches', 'castles', 'lake', 'tents', 'curtain']);
+    p.layers = p.layers.map((l, i) => ({ ...l, k: keep.has(l.k) ? l.k : l.k === 'mesas' ? 'mountains' : l.k === 'trees' ? 'pines' : l.k, c: l.k === 'curtain' ? '#b3202f' : keep.has(l.k) ? mix(l.c, '#1c3572', 0.55) : l.k === 'trees' || l.k === 'pines' ? '#17534a' : SNOW[Math.min(3, i + (p.layers.length < 3 ? 1 : 0))] }));
     if (['home', 'slice', 'weaver', 'kingdom'].includes(p.id)) p.layers.splice(-1, 0, L('village', 0.88, 0.09, '#2b3f7d'));
   }
   return p;
@@ -106,6 +112,11 @@ const PAINT = {
   crowd(g, W, H, l, r) { g.fillStyle = l.c; for (let i = 0; i < W / H * 26; i++) { const x = r() * W, s = r(0.018, 0.03) * H, y = l.y * H + r(0, 0.05) * H; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill(); g.fillRect(x - s * 1.3, y + s * 0.8, s * 2.6, H); if (r() > 0.6) { g.lineWidth = s * 0.6; g.lineCap = 'round'; g.strokeStyle = l.c; g.beginPath(); g.moveTo(x + s, y + s * 1.2); g.lineTo(x + s * 1.8, y - s * 2.4); g.stroke(); } } },
   lake(g, W, H, l) { const gr = g.createLinearGradient(0, l.y * H, 0, H); gr.addColorStop(0, mix(l.c, '#ffffff', 0.25)); gr.addColorStop(1, mix(l.c, '#04102a', 0.5)); g.fillStyle = gr; g.fillRect(0, l.y * H, W, H); g.fillStyle = 'rgba(255,255,255,.14)'; const r = seeded('lake'); for (let i = 0; i < 40; i++) { const y = r(l.y + 0.01, 1), w = r(0.02, 0.12) * W; g.fillRect(r() * W, y * H, w, Math.max(1, H * 0.0025)); } },
   tents(g, W, H, l, r) { for (let i = 0; i < 6; i++) { const x = (i + 0.5) / 6 * W + r(-0.03, 0.03) * W, s = l.a * H * r(0.7, 1.1), y = l.y * H + H * 0.03; for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? mix(l.c, '#ffffff', 0.55) : mix('#ff7a8a', l.c, 0.35); g.beginPath(); g.moveTo(x, y - s); g.lineTo(x - s * 0.7 + (k / 6) * s * 1.4, y - s * 0.35); g.lineTo(x - s * 0.7 + ((k + 1) / 6) * s * 1.4, y - s * 0.35); g.fill(); } g.fillStyle = mix(l.c, '#ffffff', 0.2); g.fillRect(x - s * 0.6, y - s * 0.36, s * 1.2, s * 0.5); g.fillStyle = '#ffd166'; g.beginPath(); g.moveTo(x, y - s * 1.25); g.lineTo(x + s * 0.2, y - s * 1.16); g.lineTo(x, y - s * 1.07); g.fill(); g.fillRect(x - 1, y - s * 1.25, 2, s * 0.28); } },
+  curtain(g, W, H, l, r, p) { // theatre drapes left and right, a scalloped top and a stage
+    const w = Math.min(W * 0.17, H * l.a * 1.9), fold = (x, x2, y, y2) => { const q = g.createLinearGradient(x, 0, x2, 0); q.addColorStop(0, mix(l.c, '#1a0418', 0.45)); q.addColorStop(0.45, mix(l.c, '#ffffff', 0.14)); q.addColorStop(1, mix(l.c, '#1a0418', 0.35)); g.fillStyle = q; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y); g.lineTo(x2, y2); g.quadraticCurveTo((x + x2) / 2, y2 + H * 0.012, x, y2); g.fill(); };
+    g.fillStyle = shade(g, H, l.y * H, mix('#8a4a2c', p.theme === 'night' ? '#080c2a' : '#8a4a2c', 0.5)); g.fillRect(0, l.y * H, W, H); for (const s of [0, 1]) for (let i = 0; i < 4; i++) { const a = (i / 4) * w, b = ((i + 1) / 4) * w; s ? fold(W - b, W - a, -2, (l.y + 0.03 - i * 0.012) * H) : fold(a, b, -2, (l.y + 0.03 - i * 0.012) * H); }
+    const n = Math.max(5, Math.round(W / H * 6)); for (let i = 0; i < n; i++) { const x = (i / n) * W, q = g.createLinearGradient(0, 0, 0, H * l.a); q.addColorStop(0, mix(l.c, '#1a0418', 0.3)); q.addColorStop(1, l.c); g.fillStyle = q; g.beginPath(); g.moveTo(x, -2); g.lineTo(x + W / n, -2); g.lineTo(x + W / n, H * l.a * 0.45); g.quadraticCurveTo(x + W / n / 2, H * l.a * 1.25, x, H * l.a * 0.45); g.fill(); g.strokeStyle = '#ffd166'; g.lineWidth = Math.max(1.5, H * 0.006); g.beginPath(); g.moveTo(x + W / n, H * l.a * 0.45); g.quadraticCurveTo(x + W / n / 2, H * l.a * 1.25, x, H * l.a * 0.45); g.stroke(); }
+  },
   village(g, W, H, l, r) { const f = ridge(r, 0.012), C = ['#8c3b4a', '#3c4d8a', '#7a5140', '#4a6b6a']; for (let i = 0; i < W / H * 4.2; i++) { const u = r(0.02, 0.98); house(g, u * W, (l.y + f(u) + 0.012) * H, l.a * r(0.7, 1.05) * H, C[i % 4], mix(C[i % 4], '#2a1230', 0.5), true); } ground(g, W, H, l.y, f, shade(g, H, l.y * H, SNOW[2])); },
 };
 

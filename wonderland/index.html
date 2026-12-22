@@ -7,7 +7,7 @@
     // Some static servers serve ".../wonderland" without redirecting; fix that first.
     if (!/\/$|\.html$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
   </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wonderland Portal</title>
   <meta name="description" content="A storybook world for children, played with hands, faces, blinks and nods. The camera is processed only on this device.">
   <meta name="theme-color" content="#140a38">
@@ -20,10 +20,11 @@
   <link rel="stylesheet" href="css/wonderland.css">
 </head>
 <!--
-  data-exit-url: where the grown-up "Leave the portal" button goes.
+  data-exit-url: where the grown-up "Leave the portal" button goes. "?resume=hub" tells
+  PlayMagic to skip its start screen on the way back.
   Set it to your host app's route (same-origin), or remove it to hide the button.
 -->
-<body data-exit-url="../">
+<body data-exit-url="../?resume=hub">
   <!-- Camera source. Never shown directly and never uploaded: frames are drawn
        (mirrored) onto the canvas and fed to on-device MediaPipe models. -->
   <video id="cam" playsinline muted autoplay aria-hidden="true"></video>
@@ -79,9 +80,24 @@
 
       <p id="pp-cam-status" class="pp-status" aria-live="polite"></p>
 
+      <section class="pp-row">
+        <div class="pp-label">
+          <label for="pp-time">Play time</label>
+          <span class="pp-hint">After this long the portal gently winds down to a sleepy rest. <output id="pp-time-out" for="pp-time"></output></span>
+        </div>
+        <select id="pp-time">
+          <option value="0">No limit</option><option value="10">10 minutes</option><option value="15">15 minutes</option>
+          <option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option>
+        </select>
+      </section>
+      <div class="pp-row pp-actions">
+        <button id="pp-more" type="button" class="pp-btn">Give 10 more minutes</button>
+        <button id="pp-stickers" type="button" class="pp-btn pp-quiet">Clear the sticker book</button>
+      </div>
+
       <p class="pp-privacy">
         Privacy: hand and face tracking runs entirely in this browser. Camera images are never recorded,
-        stored or sent anywhere. Only these settings are saved, on this device.
+        stored or sent anywhere. Only these settings and the sticker counts are saved, on this device.
       </p>
 
       <details class="pp-keys">

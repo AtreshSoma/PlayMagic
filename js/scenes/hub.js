@@ -6,6 +6,7 @@
 //             a finger or a pinch and it follows 1:1; let go and it carries
 //             your speed to the nearest slide (spring, rubber-banded ends).
 //             ← → or an open-hand swipe also move it.
+//   daily     one game a day with a star to win, and how many days in a row
 //   games     filter chips and an illustrated tile per game
 //   Wonderland, privacy note, credit
 //
@@ -17,12 +18,13 @@
 import { app } from '../core/app.js';
 import { CATALOG, GAMES, GROUPS, label, medalFor } from '../games/catalog.js';
 import { paintCover, coverBg, coverPlace } from '../ui/keyart.js';
+import { today, liveStreak } from '../core/daily.js';
 import { SVG, themeSwitch, syncThemes } from '../ui/chrome.js';
 import { starRow } from '../ui/hall.js';
 import { clamp, fmt } from '../core/util.js';
 
 const DWELL = 1.1, AUTO = 7;
-const FEATURED = { default: ['kingdom', 'pegs', 'delivery', 'rally', 'rails'], xmas: ['delivery', 'pegs', 'kingdom', 'slice', 'rails'] };
+const FEATURED = { default: ['kingdom', 'drums', 'delivery', 'archer', 'puppets', 'rally'], xmas: ['delivery', 'drums', 'pegs', 'archer', 'kingdom', 'puppets'] };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** Where a flick comes to rest (UIScrollView's deceleration curve). */
 const FLICK = 380; // px/s: faster than this turns the page however short the drag
@@ -48,14 +50,16 @@ export class HubScene {
         <div class="hello"><h1></h1><p></p></div>
         <section class="gallery" aria-roledescription="carousel" aria-label="Featured games"><div class="track"></div>
           <div class="gal-ctl"><button type="button" class="round" data-act="prev" aria-label="Previous">${SVG.left}</button><div class="dots" aria-hidden="true"></div><button type="button" class="round" data-act="next" aria-label="Next">${SVG.right}</button></div></section>
+        <button type="button" class="daily" data-act="daily"><span class="daily-art"><canvas aria-hidden="true"></canvas></span><span class="daily-txt"><small>Today’s star</small><strong></strong><span class="daily-say"></span></span><span class="daily-days" aria-hidden="true"></span><span class="btn primary">Play</span></button>
         <section aria-labelledby="all-h"><div class="sec-head"><h2 id="all-h">All the games</h2><div class="chips" role="toolbar" aria-label="Filter games">${GROUPS.map((g) => `<button type="button" class="chip" data-act="filter" data-v="${g.id}">${g.label}</button>`).join('')}</div></div>
           <div class="tiles">${CATALOG.map((g) => `<button type="button" class="tile" data-act="play" data-v="${g.id}"><span class="art"><canvas aria-hidden="true"></canvas>${g.tag ? `<em>${g.tag}</em>` : ''}<i class="go" aria-hidden="true">${SVG.play}<b></b></i></span><span class="cap"><strong></strong><span class="blurb"></span><span class="meta"><span>${SVG.hand}${g.needs}</span><span class="best"></span></span></span></button>`).join('')}</div></section>
-        <button type="button" class="kids-banner" data-act="kids"><canvas aria-hidden="true"></canvas><span><strong>Wonderland</strong><span>Seven gentle worlds for the little ones. No reading, no losing.</span><span class="btn white">Open Wonderland</span></span></button>
+        <button type="button" class="kids-banner" data-act="kids"><canvas aria-hidden="true"></canvas><span><strong>Wonderland</strong><span>Eight gentle worlds for the little ones. No reading, no losing.</span><span class="btn white">Open Wonderland</span></span></button>
         <section class="promise"><div>${SVG.cam}<h3>Private by design</h3><p>The camera picture is read on this device and thrown away. It is never recorded or sent.</p></div><div>${SVG.hand}<h3>No camera? No problem</h3><p>Every game also works with a mouse, a keyboard or a finger.</p></div><div>${SVG.again}<h3>Made for short turns</h3><p>Most rounds take a minute or two, and you can pause any time.</p></div></section>
         <footer><span>Created by</span> <span class="sig">Atresh Somayajula</span></footer>
       </div>`;
     const q = (s) => el.querySelector(s);
     this.gal = q('.gallery'); this.track = q('.track'); this.dots = q('.dots'); this.camBtn = q('[data-act="camera"]'); this.sndBtn = q('[data-act="sound"]');
+    this.dailyCv = { cv: q('.daily canvas'), id: '', small: true };
     this.tiles = [...el.querySelectorAll('.tile')].map((b) => ({ el: b, g: GAMES[b.dataset.v], cv: b.querySelector('canvas'), go: b.querySelector('.go') }));
     // Keyboard and assistive tech use clicks; pointer and hand presses arrive through the gesture UI (see update).
     el.addEventListener('click', (e) => { const b = e.detail === 0 && e.target.closest('[data-act]'); if (b) this.act(b); });
@@ -85,7 +89,16 @@ export class HubScene {
     const h = this.el.querySelector('.hello'); h.children[0].textContent = xm ? 'Merry Christmas! Ready to play?' : 'What shall we play?';
     h.children[1].textContent = app.mode === 'camera' ? 'Point at a game and pinch to start it. Pinch and drag to look around.' : 'Pick a game to begin. Turn the camera on to play by moving.';
     for (const t of this.tiles) { const L = label(t.g, app.themeKey), b = best[t.g.id] || 0; t.el.querySelector('strong').textContent = L.name; t.el.querySelector('.blurb').textContent = L.blurb; t.el.querySelector('.best').innerHTML = t.g.scored ? (b ? `${starRow(medalFor(t.g.id, b))}${fmt(b)}` : '') : 'Free play'; }
-    this.syncUi();
+    this.renderDaily(); this.syncUi();
+  }
+  /** Today's game, what to score, and the days in a row so far. */
+  renderDaily() {
+    const c = today(), d = app.store.data.daily, done = d.day === c.day && d.done, n = liveStreak(d, c.day), q = (s) => this.el.querySelector(s);
+    if (this.dailyCv.id !== c.game) { this.dailyCv.id = c.game; if (this.queue) this.queue.push(this.dailyCv); }
+    q('.daily strong').textContent = label(GAMES[c.game], app.themeKey).name;
+    q('.daily-say').textContent = done ? 'You won today’s star. Come back tomorrow for a new one!' : `Score ${fmt(c.target)} to win today’s star.`;
+    q('.daily-days').innerHTML = `<b>${n}</b>${n === 1 ? 'day' : 'days'} in a row`; q('.daily-days').hidden = !n;
+    this.mark(q('.daily'), 'done', done); q('.daily .btn').textContent = done ? 'Play again' : 'Play';
   }
   syncUi() {
     if (!this.built) return;
@@ -97,7 +110,7 @@ export class HubScene {
   // ------------------------------------------------------------------ state
   prepare() { if (!this.built) { this.build(); this.buildGallery(); } }
   enter() {
-    this.prepare();
+    this.prepare(); app.daily = null; // coming Home ends a daily run
     this.t = 0; app.zoom = 1; app.hud.hint(''); this.el.inert = false;
     this.applyFilter(this.filter); this.refresh(); this.dirty = true;
     this.dwellEl = null; this.dwellT = 0; this.lock = true; this.fling = 0; this.drag0 = null; this.autoT = 0;
@@ -117,6 +130,7 @@ export class HubScene {
   act(b) {
     const k = b.dataset.act, v = b.dataset.v, A = app.actions;
     if (k === 'play') return this.start(v, b);
+    if (k === 'daily') { app.daily = today(); return this.start(app.daily.game, b); }
     app.audio.click();
     if (k === 'theme') A.setTheme(v);
     else if (k === 'filter') this.applyFilter(v);
@@ -161,7 +175,7 @@ export class HubScene {
   /** Covers are painted a few per frame after a theme or size change, then only the live ones redraw. */
   paint() {
     const key = `${app.themeKey}|${app.W}|${app.dpr}`;
-    if (key !== this.painted) { this.painted = key; this.sorted = false; this.queue = [...this.slides, ...this.tiles, { cv: this.el.querySelector('.kids-banner canvas'), id: 'wonderland' }]; this.dirty = true; }
+    if (key !== this.painted) { this.painted = key; this.sorted = false; this.queue = [...this.slides, this.dailyCv, ...this.tiles, { cv: this.el.querySelector('.kids-banner canvas'), id: 'wonderland' }]; this.dirty = true; }
     const vis = (o) => { const r = o.cv.getBoundingClientRect(); return r.bottom > -200 && r.top < app.H + 200; };
     if (this.queue.length) { if (this.dirty || !this.sorted) { this.sorted = true; const near = new Map(this.queue.map((o) => [o, vis(o)])); this.queue.sort((a, b) => near.get(b) - near.get(a)); } const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < 6) { const o = this.queue.shift(), s = this.size(o.cv); if (!s) { if (o.g && o.el.hidden) { (this.later ||= []).push(o); } continue; } o.s = s; o.bg = coverBg(s[0], s[1], s[2], coverPlace(o.id || o.g.id)); this.cover(o, o.t0 = 1.2); } }
     if (this.later?.length) { const show = this.later.filter((o) => !o.el.hidden); if (show.length) { this.later = this.later.filter((o) => o.el.hidden); this.queue.push(...show); } }
@@ -173,7 +187,7 @@ export class HubScene {
     const [w, h, d] = o.s, c = o.cv, W = Math.round(w * d), H = Math.round(h * d);
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-    if (o.id && o.id !== 'wonderland') { // big slides: the hero sits right of the words
+    if (o.id && o.id !== 'wonderland' && !o.small) { // big slides: the hero sits right of the words
       g.drawImage(o.bg, 0, 0, w, h); const wide = w > 760, vw = wide ? w * 0.62 : w, vh = wide ? h * 0.92 : h * 0.68; g.save(); g.translate(w - vw, wide ? h * 0.07 : h * 0.02); paintCover(g, vw, vh, o.id, t, EMPTY); g.restore();
     } else paintCover(g, w, h, o.id || o.g.id, t, o.bg);
   }

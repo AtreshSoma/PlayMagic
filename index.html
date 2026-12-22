@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PlayMagic · Games you play with your hands</title>
-  <meta name="description" content="Fifteen games you play by moving: wave, pinch, swipe, jump and smile. Works with a camera, mouse, keys or touch.">
+  <meta name="description" content="Twenty games you play by moving: wave, pinch, swipe, jump and smile. Works with a camera, mouse, keys or touch.">
   <meta name="theme-color" content="#f5f5f7">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%232f86f0'/%3E%3Cpath d='M32 9l6.6 14.6 15.9 1.8-11.8 10.8 3.2 15.7L32 44l-13.9 7.9 3.2-15.7L9.5 25.4l15.9-1.8z' fill='%23fff3c9' stroke='%23fff3c9' stroke-width='5' stroke-linejoin='round'/%3E%3Ccircle cx='26.5' cy='30' r='2.6' fill='%231b1840'/%3E%3Ccircle cx='37.5' cy='30' r='2.6' fill='%231b1840'/%3E%3Cpath d='M27 36q5 5 10 0' fill='none' stroke='%231b1840' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,7 @@
   <link rel="modulepreload" href="js/audio/audio.js">
   <link rel="modulepreload" href="js/audio/orchestra.js">
   <link rel="modulepreload" href="js/core/app.js">
+  <link rel="modulepreload" href="js/core/daily.js">
   <link rel="modulepreload" href="js/core/store.js">
   <link rel="modulepreload" href="js/core/themes.js">
   <link rel="modulepreload" href="js/core/util.js">
@@ -23,20 +24,26 @@
   <link rel="modulepreload" href="js/fx/feedback.js">
   <link rel="modulepreload" href="js/fx/gesturefx.js">
   <link rel="modulepreload" href="js/fx/mirror.js">
+  <link rel="modulepreload" href="js/fx/particles-gl.js">
   <link rel="modulepreload" href="js/fx/particles.js">
   <link rel="modulepreload" href="js/fx/world.js">
+  <link rel="modulepreload" href="js/games/archer.js">
   <link rel="modulepreload" href="js/games/art.js">
   <link rel="modulepreload" href="js/games/base.js">
   <link rel="modulepreload" href="js/games/beat.js">
   <link rel="modulepreload" href="js/games/catalog.js">
   <link rel="modulepreload" href="js/games/delivery.js">
+  <link rel="modulepreload" href="js/games/drums.js">
+  <link rel="modulepreload" href="js/games/echo.js">
   <link rel="modulepreload" href="js/games/gesturegate.js">
   <link rel="modulepreload" href="js/games/keeper.js">
+  <link rel="modulepreload" href="js/games/keeperduo.js">
   <link rel="modulepreload" href="js/games/kingdom.js">
   <link rel="modulepreload" href="js/games/lightmirror.js">
   <link rel="modulepreload" href="js/games/lumo.js">
   <link rel="modulepreload" href="js/games/orchestra.js">
   <link rel="modulepreload" href="js/games/pegs.js">
+  <link rel="modulepreload" href="js/games/puppets.js">
   <link rel="modulepreload" href="js/games/rails.js">
   <link rel="modulepreload" href="js/games/rally.js">
   <link rel="modulepreload" href="js/games/registry.js">
@@ -48,7 +55,6 @@
   <link rel="modulepreload" href="js/input/body.js">
   <link rel="modulepreload" href="js/input/face.js">
   <link rel="modulepreload" href="js/input/fallback.js">
-  <link rel="modulepreload" href="js/input/gaze.js">
   <link rel="modulepreload" href="js/input/gestures.js">
   <link rel="modulepreload" href="js/input/handfilter.js">
   <link rel="modulepreload" href="js/input/hands.js">
@@ -56,8 +62,8 @@
   <link rel="modulepreload" href="js/input/mapper.js">
   <link rel="modulepreload" href="js/input/mood.js">
   <link rel="modulepreload" href="js/input/runes.js">
+  <link rel="modulepreload" href="js/input/tuning.js">
   <link rel="modulepreload" href="js/input/vision.js">
-  <link rel="modulepreload" href="js/scenes/calibration.js">
   <link rel="modulepreload" href="js/scenes/hub.js">
   <link rel="modulepreload" href="js/scenes/initiation.js">
   <link rel="modulepreload" href="js/scenes/intro.js">
@@ -80,6 +86,10 @@
   <link rel="modulepreload" href="js/ui/snapshot.js">
   <link rel="modulepreload" href="js/ui/touchpad.js">
   <link rel="modulepreload" href="js/ui/ui.js">
+  <link rel="modulepreload" href="wonderland/js/shared/governor.js">
+  <link rel="modulepreload" href="wonderland/js/shared/head-gestures.js">
+  <link rel="modulepreload" href="wonderland/js/shared/tracker.js">
+  <link rel="modulepreload" href="wonderland/js/shared/vision-kit.js">
   <!-- /preload -->
 </head>
 <body>

@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { GameBase } from './base.js';
-import { TAU, rand, clamp, dist, rgba, alphaFor, angleWrap } from '../core/util.js';
+import { TAU, rand, clamp, dist, rgba, alphaFor, angleWrap, withSeed } from '../core/util.js';
 
 const MAX_BOUNCES = 10;
 const CHARGE_TIME = 0.45;   // seconds of beam contact to shatter a prism
@@ -32,9 +32,11 @@ const beamColor = (b) => `hsl(${(188 + b * 38) % 360}, 100%, 70%)`;
 export class LightMirrorGame extends GameBase {
   constructor() {
     super('lightmirror', 'Light Mirror');
+    this.trackNeeds = 'hand';
     this.duration = 90; this.maxLives = 0;
-    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, tilt: false, snapshot: false };
-    this.cues = [{ cue: 'tiltHand', key: 'Q / E' }, { cue: 'twoPalms', key: 'Move' }, { cue: 'pinch', key: 'Click' }];
+    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, tilt: false, snapshot: false, doubleBlink: false, gravity: false, puff: false, barrier: false };
+    this.cues = [{ cue: 'tiltHand', key: 'Q / E' }, { cue: 'twoPalms', cam: true }, { cue: 'pinch', key: 'Click' }];
+    this.needs = { face: false }; // hands only: the face model is skipped while this game runs
   }
 
   playCoach() {
@@ -52,6 +54,8 @@ export class LightMirrorGame extends GameBase {
 
   // ------------------------------------------------------------------ layout
   layout() {
+    // Daily Challenge: the same layouts for every player today
+    if (app.daily?.game === 'lightmirror' && !this.seeding) { this.seeding = true; try { return withSeed(app.daily.seed + this.level * 7919, () => this.layout()); } finally { this.seeding = false; } }
     const W = app.W, H = app.H, L = this.level;
     const top = 165, bottom = H - 140, margin = 90;
     const edge = L === 0 ? 0 : Math.floor(rand(4));
@@ -92,6 +96,13 @@ export class LightMirrorGame extends GameBase {
       return { x: p.x, y: p.y, len: 120, a: rand(TAU), spin: L >= 5 ? rand(-0.35, 0.35) : 0 };
     });
     this.blockers = Array.from({ length: nBlock }, () => { const p = place(30, false); return { x: p.x, y: p.y, r: 30 }; });
+  }
+
+  /** Window resized: stretch the layout with it so prisms never end up off-screen. */
+  onResize(sx, sy) {
+    const fit = (o) => { o.x *= sx; o.y *= sy; };
+    if (this.emitter) fit(this.emitter);
+    for (const list of [this.prisms, this.crystals, this.blockers, this.pinned]) for (const o of list || []) fit(o);
   }
 
   // ------------------------------------------------------------------ mirrors

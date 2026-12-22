@@ -14,6 +14,7 @@ import { TAU, rand, pick, dist, rgba, alphaFor, angleWrap } from '../core/util.j
 export class WeaverGame extends GameBase {
   constructor() {
     super('weaver', 'Stardust Weaver');
+    this.trackNeeds = 'hand';
     this.duration = 60; this.maxLives = 3;
     this.cues = [{ cue: 'pinch', key: 'Click' }, { cue: 'open', key: 'Sweep' }, { cue: 'tilt', key: 'A / D' }];
     this.rules = [
@@ -158,10 +159,10 @@ export class WeaverGame extends GameBase {
         ctx.beginPath();
         o.verts.forEach((v, k) => (k ? ctx.lineTo(Math.cos(v.a) * v.r, Math.sin(v.a) * v.r) : ctx.moveTo(Math.cos(v.a) * v.r, Math.sin(v.a) * v.r)));
         ctx.closePath();
-        ctx.fillStyle = '#2a1650'; ctx.fill();
-        ctx.shadowColor = '#8a3dff'; ctx.shadowBlur = 16;
-        ctx.strokeStyle = o.deflected ? 'rgba(200,170,255,0.6)' : 'rgba(170, 90, 255, 0.95)'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.stroke();
-        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#2a1650'; ctx.fill(); ctx.lineJoin = 'round';
+        // glow: a wide translucent stroke under the edge (a live shadowBlur per shard was costly)
+        ctx.strokeStyle = 'rgba(138, 61, 255, 0.32)'; ctx.lineWidth = 11; ctx.stroke();
+        ctx.strokeStyle = o.deflected ? 'rgba(200,170,255,0.6)' : 'rgba(170, 90, 255, 0.95)'; ctx.lineWidth = 3.5; ctx.stroke();
         ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(o.verts[0].r * 0.6 * Math.cos(o.verts[0].a), o.verts[0].r * 0.6 * Math.sin(o.verts[0].a)); ctx.lineTo(0, 0);
         ctx.lineTo(o.verts[3].r * 0.5 * Math.cos(o.verts[3].a), o.verts[3].r * 0.5 * Math.sin(o.verts[3].a)); ctx.stroke();

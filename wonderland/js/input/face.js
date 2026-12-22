@@ -12,6 +12,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { Smooth1, Smooth2, clamp, damp, sign, dist } from '../core/util.js';
+import { HeadGestures } from '../shared/head-gestures.js';
 
 const LOST_MS = 600;
 
@@ -27,8 +28,8 @@ export class FaceTracker {
     this.neutral = { roll: 0, yaw: 0, pitch: 0.42 };
     this.roll = 0; this.yaw = 0; this.pitch = 0; this.steer = 0;
     this.slowNoseY = 0;
-    this.nod = { armed: false, dir: 0, t0: 0, last: 0 };
-    this.shake = { side: 0, flips: [], last: 0 };
+    // shared with PlayMagic; Wonderland keeps its slightly looser kid tuning
+    this.gestures = new HeadGestures({ nodAmp: 0.07, nodWindow: 1, nodCooldown: 0.65 });
     this.headS = new Smooth2(8, 30, 1200);
     this.angleS = new Smooth1(14); this.widthS = new Smooth1(10, 160);
     this.head = { x: 0, y: 0, w: 160, h: 200, angle: 0 };
@@ -122,8 +123,7 @@ export class FaceTracker {
     this.steer = clamp(sign(raw) * Math.max(0, Math.abs(raw) - 0.1) / 0.9, -1, 1);
 
     if (!calibrating) {
-      this.detectNod(pitchD, now, emit);
-      this.detectShake(yawD, now, emit);
+      for (const g of this.gestures.update(pitchD, yawD, now / 1000)) emit(g);
     }
 
     // hat anchor: just above the forehead, rotated with the head
@@ -135,31 +135,6 @@ export class FaceTracker {
     this.head.angle = this.angleS.update(roll, dt);
     this.head.w = this.widthS.update(faceW, dt);
     this.head.h = faceH;
-  }
-
-  /** Down-and-up (or up-and-down) within ~1 s. Holding the head down is not a nod. */
-  detectNod(p, now, emit) {
-    const s = this.nod, A = 0.05;
-    if (!s.armed) {
-      if (Math.abs(p) > A) { s.armed = true; s.dir = sign(p); s.t0 = now; }
-    } else {
-      if (Math.abs(p) < A * 0.4 || sign(p) === -s.dir) {
-        if (now - s.t0 < 1000 && now - s.last > 650) { s.last = now; emit('nod'); }
-        s.armed = false;
-      } else if (now - s.t0 > 1300) s.armed = false;
-    }
-  }
-
-  /** Left-right-left: two side-to-side reversals within 1.1 s. */
-  detectShake(y, now, emit) {
-    const s = this.shake, A = 0.13;
-    const side = y > A ? 1 : y < -A ? -1 : 0;
-    if (side && side !== s.side) {
-      if (s.side) s.flips.push(now);
-      s.side = side;
-    }
-    while (s.flips.length && now - s.flips[0] > 1100) s.flips.shift();
-    if (s.flips.length >= 2 && now - s.last > 1100) { s.last = now; s.flips.length = 0; emit('shake'); }
   }
 
   tick(now) {

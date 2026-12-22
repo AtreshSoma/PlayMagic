@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { discover } from '../ui/discovery.js';
-import { clamp, approach, smoothstep, dist, rand, TAU } from '../core/util.js';
+import { clamp, approach, smoothstep, rand, TAU } from '../core/util.js';
 
 export class Feedback {
   constructor() {
@@ -40,6 +40,8 @@ export class Feedback {
         app.audio.tick(pan(e.x), 0.12);
         break;
       case 'palmOpen':
+        // releasing the mouse button is just the end of a click: no scatter burst every time
+        if (e.release) { if (e.primary) discover('palm'); break; }
         if (allow.scatter === false) break;
         app.particles.impulse(e.x, e.y, 300, 380, (e.vx || 0) * 0.35, (e.vy || 0) * 0.35);
         app.particles.emit({ x: e.x, y: e.y, count: 22, speed: [180, 420], life: [0.6, 1.2], size: [1.5, 4], vx: (e.vx || 0) * 0.3, vy: (e.vy || 0) * 0.3 });
@@ -99,13 +101,16 @@ export class Feedback {
         app.audio.swell(196, { vel: 0.35, dur: 1 });
         break;
       case 'zoom':
-        if (ov.active) break;
+        // The sky only zooms on Home / the tutorial: in games the wheel rotates mirrors etc.
+        if (ov.active || app.scenes.current?.isGame) break;
         app.zoom = clamp(app.zoom * e.factor, 0.6, 1.8);
         this.zoomTick();
         break;
-      case 'cmd':
+      case 'cmd': {
         if (app.scenes.name === 'intro' && e.name !== 'kids') break;
-        if (app.scenes.current?.isGame && app.scenes.current.state === 'play' && !['mute', 'back', 'mirror'].includes(e.name)) break;
+        // During live play, letter hotkeys belong to the game (K is a pad in Beat Bloom). Esc, M, V and ? still work.
+        const sc = app.scenes.current;
+        if (sc?.isGame && sc.state === 'play' && !['back', 'mute', 'mirror', 'help', 'confirm'].includes(e.name)) break;
         if (e.name === 'grimoire') A.toggleGrimoire();
         else if (e.name === 'hall') A.toggleHall();
         else if (e.name === 'settings') A.toggleSettings();
@@ -116,6 +121,7 @@ export class Feedback {
         else if (e.name === 'kids') A.enterKidsRealm();
         else if (e.name === 'help') A.toggleHelp();
         break;
+      }
     }
   }
 
@@ -210,7 +216,7 @@ export class Feedback {
     if (ph) { this.magnet.x = ph.x; this.magnet.y = ph.y; }
 
     // Two-hand expansion
-    if (inp.twoHand.active && !app.overlays.active) {
+    if (inp.twoHand.active && !app.overlays.active && !app.scenes.current?.isGame) {
       app.zoom = clamp(this.zoomStart * inp.twoHand.ratio, 0.6, 1.8);
       this.zoomTick();
     }
@@ -220,8 +226,7 @@ export class Feedback {
     if (allow.chimes !== false && p && p.speed > 650 && t - this.lastChime > 0.12 && !app.overlays.active) {
       const f = app.audio.noteFromY(p.y / H);
       if (f !== this.lastNote || t - this.lastChime > 0.35) {
-        const g = inp.gaze, gd = g.valid ? dist(g.x, g.y, p.x, p.y) : W * 0.3;
-        app.audio.chime(f, { pan: (p.x / W) * 2 - 1, vel: clamp(p.speed / 3200, 0.08, 0.32), bright: 1 - clamp(gd / (W * 0.6)), dur: 1.5 });
+        app.audio.chime(f, { pan: (p.x / W) * 2 - 1, vel: clamp(p.speed / 3200, 0.08, 0.32), bright: 0.5, dur: 1.5 });
         this.lastNote = f; this.lastChime = t;
       }
     }

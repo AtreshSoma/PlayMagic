@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Immediate-mode gesture targets. Every frame, scenes call
 //   const r = ui.target(id, x, y, radius, opts)
-// and get back hover / dwell / primed / selected for that orb.
+// and get back hover / hold / selected for that orb.
 // Selection paths (no buttons anywhere), modelled on visionOS:
 //   • focus: the hand cursor snaps magnetically to the nearest target in
 //     reach (the mouse snaps only a little), and ui.snap tells the reticle
@@ -10,25 +10,21 @@
 //     pointing hand never has to hold still while the other one pinches
 //   • opts.release: select on pinch *release* if the pinch didn't travel,
 //     which leaves pinch-and-drag free for scrolling (see ui.drag)
-//   • in eye-driven scenes: gaze dwell primes the target + deliberate blink
 //   • opts.tip shows "Pinch to …" beside the cursor while hovering
 //   • opts.hold: pinch must be held on the target (guards against accidents)
-//   • opts.autoDwell: very long gaze dwell selects on its own (accessibility)
 // A modal layer (open overlay) silences targets of other layers.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { dist, clamp, approach } from '../core/util.js';
 import { verb } from './hud.js';
 
-const NONE = Object.freeze({ hover: 0, handHover: false, gazeHover: false, dwell: 0, primed: false, selected: false, hold: 0, pulse: 0 });
+const NONE = Object.freeze({ hover: 0, handHover: false, dwell: 0, primed: false, selected: false, hold: 0, pulse: 0 });
 
 export class UI {
   constructor() {
     this.state = new Map();
     this.frame = 0;
     this.modal = null;
-    this.gazeFocus = { dwell: 0, primed: false, x: 0, y: 0 };
-    this._focus = { dwell: 0, primed: false };
     this.cands = []; this._cands = []; this.focusId = null; this.snap = null;
     this.pinches = new Map(); this.releaseTap = null; this.drag = null; this.barHands = new Set();
   }
@@ -59,6 +55,9 @@ export class UI {
     this.focusId = best ? best.id : null;
     if (this.focusId) this.recentFocus = { id: this.focusId, t: app.t };
     this.snap = best;
+    // A press aimed at a global control (Home, Pause, snapshot) belongs to that control:
+    // mark it consumed so games never also treat it as a jump / item / planet (see SceneManager).
+    this.globalFocus = !!(best && best.layer === 'global');
     this._cands = [];
     // pinch bookkeeping: any hand's pinch counts; travel decides tap vs drag
     // Tap vs drag is judged on the PALM for camera hands (it stays put while the fingers close;
@@ -72,6 +71,7 @@ export class UI {
         // the target in focus a moment ago still counts (the cursor may have slid off as the fingers met)
         let focus = this.focusId;
         if (!focus && this.recentFocus && app.t - this.recentFocus.t < 0.35) focus = this.focusId = this.recentFocus.id;
+        if (this.globalFocus) e.consumed = true;
         this.pinches.set(e.hand, { x0: e.x, y0: e.y, ax: a.x, ay: a.y, moved: 0, focus, t0: app.t, slop: tapSlop(h) });
         // a press on Home or Pause belongs to that button: the game underneath never sees it
         if (focus && focus.startsWith('bar-')) { this.barHands.add(e.hand); e.type = 'barPress'; }
@@ -92,10 +92,7 @@ export class UI {
       if (p.moved >= p.slop && !this.drag) this.drag = { dx: a.x - p.ax, dy: a.y - p.ay, vx: h.vx, vy: h.vy, hand: label, start: p };
     }
     this.pinch = inp.events.find((e) => e.type === 'pinchStart') || null;
-    this.blink = inp.has('blink');
-    this.pinchUsed = false; this.blinkUsed = false;
-    this.gazeFocus = this._focus;
-    this._focus = { dwell: 0, primed: false };
+    this.pinchUsed = false;
     this.tip = this._tip; this._tip = null;
     this.hoveringAny = false;
   }
@@ -104,26 +101,15 @@ export class UI {
     const layer = opts.layer || 'scene';
     if (this.modal && layer !== 'global' && layer !== this.modal) return NONE;
     let s = this.state.get(id);
-    if (!s) { s = { dwell: 0, hover: 0, wasHover: false, primedPlayed: false, holdT: 0, holdLock: false, pulse: 0, seen: 0 }; this.state.set(id, s); }
-    if (s.seen < this.frame - 2) { s.dwell = 0; s.holdT = 0; s.hover = 0; }
+    if (!s) { s = { hover: 0, wasHover: false, holdT: 0, holdLock: false, pulse: 0, seen: 0 }; this.state.set(id, s); }
+    if (s.seen < this.frame - 2) { s.holdT = 0; s.hover = 0; }
     s.seen = this.frame;
 
-    const inp = app.input, dt = this.dt, c = inp.cursor, g = inp.gaze;
+    const inp = app.input, dt = this.dt, c = inp.cursor;
     const R = opts.rect;
-    if (opts.hand !== false) this._cands.push({ id, x, y, r: r * (opts.handPad ?? 1.15), rect: R ? { left: R.left, top: R.top, right: R.right, bottom: R.bottom } : null });
+    if (opts.hand !== false) this._cands.push({ id, layer, x, y, r: r * (opts.handPad ?? 1.15), rect: R ? { left: R.left, top: R.top, right: R.right, bottom: R.bottom } : null });
     const handHover = opts.hand !== false && c.active && this.focusId === id;
-    // Gaze only selects in scenes built around the eyes (keeps one cursor elsewhere).
-    const gazeOn = opts.gaze ?? (layer === 'scene' && !!app.scenes.current?.allow?.gaze);
-    const gazeHover = gazeOn && g.valid && dist(g.x, g.y, x, y) < r * (opts.gazePad ?? 1.3) + 24;
-
-    s.dwell = gazeHover ? s.dwell + dt : Math.max(0, s.dwell - dt * 2.5);
-    const dwellNeed = opts.dwell ?? 0.65;
-    const primed = s.dwell >= dwellNeed;
-    if (primed && !s.primedPlayed) { s.primedPlayed = true; app.audio.primed(); }
-    if (!primed) s.primedPlayed = false;
-    if (gazeHover && s.dwell / dwellNeed > this._focus.dwell) this._focus = { dwell: clamp(s.dwell / dwellNeed), primed };
-
-    const hovering = handHover || gazeHover;
+    const hovering = handHover;
     if (hovering && !s.wasHover) app.audio.hover();
     s.wasHover = hovering;
     if (hovering) this.hoveringAny = true;
@@ -138,13 +124,11 @@ export class UI {
       if (s.holdT >= opts.hold) { selected = true; s.holdT = 0; s.holdLock = true; }
     } else if (opts.release) {
       if (this.releaseTap && !this.releaseTap.used && this.releaseTap.focus === id) { selected = true; this.releaseTap.used = true; }
-    } else if (handHover && this.pinch && !this.pinchUsed) { selected = true; this.pinchUsed = true; }
-    if (!selected && primed && this.blink && !this.blinkUsed) { selected = true; this.blinkUsed = true; }
-    if (!selected && opts.autoDwell && s.dwell >= opts.autoDwell) selected = true;
+    } else if (handHover && this.pinch && !this.pinchUsed) { selected = true; this.pinchUsed = true; this.pinch.consumed = true; }
 
-    if (selected) { s.dwell = 0; s.pulse = 1; }
+    if (selected) s.pulse = 1;
     s.pulse = Math.max(0, s.pulse - dt * 2.5);
-    return { hover: s.hover, handHover, gazeHover, dwell: clamp(s.dwell / dwellNeed), primed, selected, hold: opts.hold ? clamp(s.holdT / opts.hold) : 0, pulse: s.pulse };
+    return { hover: s.hover, handHover, dwell: 0, primed: false, selected, hold: opts.hold ? clamp(s.holdT / opts.hold) : 0, pulse: s.pulse };
   }
 
   /** Same as target() but for a DOM element; mirrors state into CSS classes. */
@@ -152,12 +136,11 @@ export class UI {
     if (!el) return NONE;
     const b = opts.box || el.getBoundingClientRect(); // callers may pass a cached rectangle
     if (b.width === 0) return NONE;
-    const r = this.target(id, b.left + b.width / 2, b.top + b.height / 2, Math.max(b.width, b.height) / 2, { handPad: 1.0, gazePad: 1.05, rect: el.classList.contains('orb') ? null : b, ...opts });
+    const r = this.target(id, b.left + b.width / 2, b.top + b.height / 2, Math.max(b.width, b.height) / 2, { handPad: 1.0, rect: el.classList.contains('orb') ? null : b, ...opts });
     // Write to the DOM only when something changed: per-frame style writes force the browser
     // to recalculate layout on the next measurement.
-    const hv = r.hover > 0.5, dw = Math.max(r.dwell, r.hold).toFixed(3);
+    const hv = r.hover > 0.5, dw = r.hold.toFixed(3);
     if (el.classList.contains('hover') !== hv) el.classList.toggle('hover', hv);
-    if (el.classList.contains('primed') !== r.primed) el.classList.toggle('primed', r.primed);
     if (el._dw !== dw) { el._dw = dw; el.style.setProperty('--dwell', dw); }
     if (r.selected) {
       el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');

@@ -52,6 +52,7 @@ export class ParentPanel {
     this.el = {
       sound: $('#pp-sound'), volume: $('#pp-volume'), mirror: $('#pp-mirror'), mirrorOut: $('#pp-mirror-out'),
       camera: $('#pp-input-camera'), touch: $('#pp-input-touch'), status: $('#pp-cam-status'),
+      time: $('#pp-time'), timeOut: $('#pp-time-out'), more: $('#pp-more'), stickers: $('#pp-stickers'),
       exit: $('#pp-exit'), close: $('#pp-close'), done: $('#pp-done'),
     };
     const e = this.el;
@@ -67,10 +68,25 @@ export class ParentPanel {
     };
     e.camera.addEventListener('change', () => e.camera.checked && setInput('camera'));
     e.touch.addEventListener('change', () => e.touch.checked && setInput('touch'));
+    e.time.addEventListener('change', () => { settings.set('timeLimit', +e.time.value); app.playClock?.reset(); this.sync(); });
+    e.more.addEventListener('click', () => { app.playClock?.extend(10 * 60); this.sync(); });
+    e.stickers.addEventListener('click', () => {
+      if (!e.stickers.dataset.confirm) { e.stickers.dataset.confirm = '1'; e.stickers.textContent = 'Tap again to clear every sticker'; return; }
+      delete e.stickers.dataset.confirm; app.stickers?.clear(); this.sync();
+    });
     e.close.addEventListener('click', () => this.close());
     e.done.addEventListener('click', () => this.close());
     if (this.exitUrl) { e.exit.href = this.exitUrl; e.exit.hidden = false; }
-    this.panel.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') this.close(); });
+    this.panel.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') return this.close();
+      // keep keyboard focus inside the open dialog (it is aria-modal)
+      if (ev.key !== 'Tab') return;
+      const f = [...this.panel.querySelectorAll('button, [href], input, summary, [tabindex]:not([tabindex="-1"])')].filter((n) => !n.disabled && !n.hidden && n.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    });
     this.panel.addEventListener('pointerdown', (ev) => { if (ev.target === this.panel) this.close(); });
   }
 
@@ -90,6 +106,13 @@ export class ParentPanel {
       error: `Camera unavailable: ${st?.error?.message || 'unknown reason'} Touch and mouse still work.`,
     };
     e.status.textContent = msg[st?.state || 'off'];
+    e.time.value = String(d.timeLimit);
+    const pc = app.playClock, played = pc ? Math.floor(pc.played / 60) : 0;
+    e.timeOut.textContent = d.timeLimit ? `Played ${played} min${pc?.bonus ? ` (+${Math.round(pc.bonus / 60)} min given)` : ''}.` : `Played ${played} min.`;
+    e.more.hidden = !d.timeLimit;
+    const n = app.stickers?.total() || 0;
+    e.stickers.hidden = !n;
+    if (!e.stickers.dataset.confirm) e.stickers.textContent = `Clear the sticker book (${n})`;
   }
 
   get isOpen() { return !this.panel.hidden; }

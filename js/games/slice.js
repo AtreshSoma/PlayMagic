@@ -70,10 +70,12 @@ export function drawFruitArt(ctx, o) {
 export class SliceGame extends GameBase {
   constructor() {
     super('slice', 'Comet Slice');
+    this.trackNeeds = 'hand';
     this.duration = 60; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, barrier: false };
     this.cues = [{ cue: 'swipe', key: 'Swipe' }, { cue: 'open', key: 'Move' }];
     this.needsHand = true;
+    this.needs = { face: false }; // hands only: the face model is skipped while this game runs
   }
 
   playCoach() {
@@ -83,7 +85,7 @@ export class SliceGame extends GameBase {
   }
 
   reset() {
-    this.objs = []; this.halves = []; this.waveT = 0.8; this.frenzy = 0; this.sliced = 0;
+    this.objs = []; this.halves = []; this.waveT = 0.8; this.frenzy = 0; this.sliced = 0; this.pending = [];
     this.blades = new Map(); // hand → { trail: [{x,y,t}], count, idle }
   }
 
@@ -103,7 +105,8 @@ export class SliceGame extends GameBase {
       const x = rand(W * 0.15, W * 0.85);
       const roll = Math.random();
       const kind = this.frenzy > 0 ? 'fruit' : roll < Math.min(0.22, 0.08 + elapsed * 0.003) ? 'bomb' : roll > 0.975 ? 'gold' : 'fruit';
-      setTimeout(() => this.state === 'play' && this.toss(kind, x), i * 140);
+      // staggered on the game clock (not setTimeout), so pausing or leaving freezes them too
+      this.pending.push({ t: i * 0.14, kind, x });
     }
     this.waveT = this.frenzy > 0 ? 0.35 : clamp(1.7 - elapsed * 0.012, 0.85, 1.7) * rand(0.8, 1.2);
   }
@@ -182,6 +185,8 @@ export class SliceGame extends GameBase {
     this.frenzy = Math.max(0, this.frenzy - dt);
     this.waveT -= dt;
     if (this.waveT <= 0) this.wave();
+    for (const p of this.pending) { p.t -= dt; if (p.t <= 0) this.toss(p.kind, p.x); }
+    this.pending = this.pending.filter((p) => p.t > 0);
     for (const o of this.objs) {
       o.t += dt; o.vy += GRAVITY * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += o.spin * dt;
       if (o.kind === 'bomb' && Math.random() < 0.5) app.particles.spawn(o.x + Math.cos(o.rot) * o.r, o.y + Math.sin(o.rot) * o.r, rand(-30, 30), rand(-60, -20), 0.35, rand(1.5, 3), '#ffb46b', 5, 0, 0.94, 0);

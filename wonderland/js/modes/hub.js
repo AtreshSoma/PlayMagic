@@ -2,7 +2,7 @@
 // Wonderland Home. The same calm layout as the PlayMagic Home, in storybook
 // colours: a clear header, a big "chosen world" card on the left (living
 // picture, name, what it needs, simple steps, one big Play button) and the
-// seven worlds as picture cards on the right. Pictures do the talking for
+// eight worlds as picture cards on the right. Pictures do the talking for
 // children; the words are there for grown-ups reading along.
 //
 // One simple step, just like the old jelly bubbles:
@@ -38,6 +38,8 @@ const WORLDS = [
     how: ['Move your hand left and right to steer', 'Make a fist to zoom · wave to spin'], howTouch: ['Move the mouse, or ← →, to steer', 'Tap the corner bubbles to zoom and spin'] },
   { id: 'symphony', hue: 195, icon: icon.bubbles, name: 'Bubble Symphony', blurb: 'Pop bubbles to make music', needs: 'Hands + face',
     how: ['Touch the bubbles to play notes', 'Open your mouth for bubbles · smile for flowers'], howTouch: ['Tap the bubbles to play notes', 'Hold the face bubbles for magic'] },
+  { id: 'breathe', hue: 210, icon: icon.breatheIcon, name: 'Breathing Bubbles', blurb: 'Slow, calm breaths blow big bubbles', needs: 'Your mouth', fresh: true,
+    how: ['Breathe in while the ring grows', 'Breathe out gently with your mouth open to blow a bubble'], howTouch: ['Breathe in while the ring grows', 'Press and hold while the ring shrinks to blow a bubble'] },
 ];
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -53,6 +55,30 @@ export class HubMode {
   }
 
   // ------------------------------------------------------------------ DOM
+  /**
+   * Leaving for PlayMagic is a grown-up action, like the settings corner: a tap or click must be
+   * held for a moment (a ring fills) so a child's single tap can't leave the portal. Keyboard
+   * activation (Enter) still works at once for grown-ups and screen-reader users.
+   */
+  bindBack(a) {
+    const HOLD = 1200;
+    let t0 = 0, raf = 0, ok = false;
+    const leave = () => { app.input.stopCamera(); app.sound.whoosh?.(0.7, true); location.href = a.href; };
+    const stop = () => { cancelAnimationFrame(raf); a.classList.remove('holding'); a.style.setProperty('--p', '0'); };
+    const tick = () => {
+      const p = Math.min(1, (performance.now() - t0) / HOLD);
+      a.style.setProperty('--p', p.toFixed(3));
+      if (p >= 1) { stop(); ok = true; leave(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    a.addEventListener('pointerdown', (e) => { e.preventDefault(); ok = false; t0 = performance.now(); a.classList.add('holding'); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => a.addEventListener(ev, stop));
+    a.addEventListener('click', (e) => {
+      if (e.detail === 0) { e.preventDefault(); leave(); return; } // keyboard / assistive tech
+      if (!ok) e.preventDefault(); // a quick tap does nothing; the hold navigates
+    });
+  }
+
   build() {
     this.built = true;
     const el = this.el = document.getElementById('home');
@@ -65,7 +91,7 @@ export class HubMode {
         </div>
         <div class="top-actions">
           <p class="cam-chip" role="status"><i aria-hidden="true"></i><span></span></p>
-          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to PlayMagic">
+          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to PlayMagic (press and hold)" title="Press and hold to leave">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>PlayMagic</span>
           </a>
         </div>
@@ -75,10 +101,13 @@ export class HubMode {
           <div class="det-art"><canvas aria-hidden="true"></canvas><span class="det-new" hidden>New</span></div>
           <div class="det-body">
             <p class="det-kicker"></p>
+            <p class="det-stickers" hidden></p>
             <h2 id="w-name" class="det-name"></h2>
             <p class="det-blurb"></p>
             <ol class="det-steps" aria-label="How to play"></ol>
             <p class="det-alt"><span class="det-alt-k"></span><span class="det-alt-v"></span></p>
+          </div>
+          <div class="det-foot">
             <div class="det-actions">
               <button type="button" class="btn-play" data-act="play">${PLAY_SVG}<span>Play</span></button>
               <p class="det-hint" aria-live="polite"></p>
@@ -92,6 +121,7 @@ export class HubMode {
               <canvas class="card-art" aria-hidden="true"></canvas>
               <span class="card-name">${esc(w.name)}</span>
               <span class="card-meta" id="w-${w.id}-d">${esc(w.blurb)}</span>
+              <span class="card-stickers" hidden></span>
               ${w.fresh ? '<span class="card-new">New</span>' : ''}
             </div>`).join('')}
           </div>
@@ -102,13 +132,13 @@ export class HubMode {
     const q = (s) => el.querySelector(s);
     this.shell = q('.home-shell'); this.grid = q('.grid'); this.detail = q('.detail');
     this.art = q('.det-art canvas'); this.artCtx = this.art.getContext('2d');
-    this.d = { kicker: q('.det-kicker'), name: q('.det-name'), blurb: q('.det-blurb'), steps: q('.det-steps'), isNew: q('.det-new'), hint: q('.det-hint'), altK: q('.det-alt-k'), altV: q('.det-alt-v') };
+    this.d = { stickers: q('.det-stickers'), kicker: q('.det-kicker'), name: q('.det-name'), blurb: q('.det-blurb'), steps: q('.det-steps'), isNew: q('.det-new'), hint: q('.det-hint'), altK: q('.det-alt-k'), altV: q('.det-alt-v') };
     this.play = q('.btn-play'); this.chip = q('.cam-chip');
     this.cards = [...el.querySelectorAll('.card')].map((c, i) => ({ el: c, i, w: WORLDS[i], art: c.querySelector('canvas'), ctx: null }));
 
     // Mouse, touch, keyboard and screen readers all arrive as clicks.
     this.play.addEventListener('click', () => this.start());
-    q('.w-back').addEventListener('click', () => { app.input.stopCamera(); app.sound.whoosh?.(0.7, true); });
+    this.bindBack(q('.w-back'));
     this.wideMq = matchMedia('(min-width: 901px)');
     for (const c of this.cards) {
       c.el.addEventListener('click', () => this.start(c.i));
@@ -192,6 +222,10 @@ export class HubMode {
     }
     this.detail.style.setProperty('--hue', w.hue);
     d.kicker.textContent = w.needs;
+    // sticker book: one sticker per full star jar in this world
+    const n = app.stickers?.count(w.id) || 0;
+    d.stickers.hidden = !n; d.stickers.textContent = `★ ${n} sticker${n === 1 ? '' : 's'}`;
+    for (const c of this.cards) { const k = app.stickers?.count(c.w.id) || 0, b = c.el.querySelector('.card-stickers'); b.hidden = !k; b.textContent = `★ ${k}`; }
     d.name.textContent = w.name;
     d.blurb.textContent = w.blurb;
     d.isNew.hidden = !w.fresh;

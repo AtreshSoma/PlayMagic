@@ -21,6 +21,8 @@ export const SCALES = {
 };
 // Chords as scale-degree indices (wrap into higher octaves).
 const PROGRESSION = [[0, 2, 4, 7], [1, 3, 5, 8], [0, 2, 5, 9], [2, 4, 6, 9], [0, 3, 4, 7]];
+/** Most new sound strips allowed per 120 ms (a chord or arpeggio uses one per note). */
+const VOICE_MAX = 24;
 const EXHALE_FILTER = { stardust: 2600, embers: 900, 'auroral mist': 520, 'prism shards': 1600 };
 
 // [midi note (0 = rest), beats]
@@ -88,10 +90,18 @@ export class AudioEngine {
 
     this._buildPad();
     this._buildExhale();
+    // Voices over budget go to this unconnected sink: never rendered, so they cost nothing.
+    this.sink = ctx.createGain();
+    this.voiceT = []; // creation times of recent output strips (the voice budget)
     this.ready = true;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) ctx.suspend(); else ctx.resume();
     });
+    // iOS / Safari can leave the context "suspended" or "interrupted" (a call, Siri, another
+    // app's audio, or a context made before the first click). Any later click or key revives it.
+    const revive = () => { if (ctx.state !== 'running' && !document.hidden) ctx.resume?.(); };
+    window.addEventListener('pointerdown', revive, true);
+    window.addEventListener('keydown', revive, true);
   }
 
   _buffer(...channels) {
@@ -102,7 +112,14 @@ export class AudioEngine {
 
   /** Output strip: gain → (panner) → sfx bus, plus reverb / delay sends. */
   _out(pan = 0, send = 0.45, delay = 0) {
-    const ctx = this.ctx, g = ctx.createGain();
+    const ctx = this.ctx;
+    // Voice budget (like Wonderland's): at most VOICE_MAX new sounds per 120 ms. A burst of
+    // combos, slices and chimes used to stack dozens of oscillators, clip and drop frames.
+    const now = ctx.currentTime, vt = this.voiceT;
+    while (vt.length && now - vt[0] > 0.12) vt.shift();
+    if (vt.length >= VOICE_MAX) return this.sink;
+    vt.push(now);
+    const g = ctx.createGain();
     let node = g;
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); node = p; }
     node.connect(this.sfxBus);
@@ -284,16 +301,16 @@ export class AudioEngine {
     this._noise(t + 0.09, 0.06, { type: 'bandpass', f0: 2200, f1: 1200, q: 1.5, peak: 0.2, attack: 0.002, out });
   }
   /** Soft rhythmic pulse (felt more than heard). */
-  thump(vel = 0.6, pan = 0) {
+  thump(vel = 0.6, pan = 0, when = 0) {
     if (!this.ready) return;
-    const t = this.now, out = this._out(pan, 0.15);
+    const t = this.now + when, out = this._out(pan, 0.15);
     this._osc('sine', 130, t, 0.35, 0.5 * vel, out, 0.003, 44);
     this._noise(t, 0.05, { type: 'lowpass', f0: 900, f1: 200, q: 0.8, peak: 0.08 * vel, attack: 0.002, out });
   }
   /** Airy tick used as a soft hi-hat in the pulse loop. */
-  tickHat(vel = 0.3, pan = 0) {
+  tickHat(vel = 0.3, pan = 0, when = 0) {
     if (!this.ready) return;
-    this._noise(this.now, 0.06, { type: 'highpass', f0: 7000, f1: 9000, q: 0.7, peak: 0.05 * vel, attack: 0.002, out: this._out(pan, 0.2) });
+    this._noise(this.now + when, 0.06, { type: 'highpass', f0: 7000, f1: 9000, q: 0.7, peak: 0.05 * vel, attack: 0.002, out: this._out(pan, 0.2) });
   }
   /** Shockwave / supernova: sub sweep + rushing noise. */
   boom(power = 1, pan = 0) {
@@ -327,6 +344,27 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel * 0.05, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.7);
     o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + dur);
   }
+  /** Synthesised drum kit: kick · snare · hat · tom · crash (vel 0..1). */
+  drum(kind, vel = 0.7, pan = 0, when = 0) {
+    if (!this.ready) return;
+    const t = this.now + when, out = this._out(pan, kind === 'crash' ? 0.5 : 0.18);
+    if (kind === 'kick') {
+      this._osc('sine', 150, t, 0.45, 0.9 * vel, out, 0.002, 42);
+      this._noise(t, 0.03, { type: 'lowpass', f0: 1200, f1: 300, q: 0.7, peak: 0.12 * vel, attack: 0.001, out });
+    } else if (kind === 'snare') {
+      this._osc('triangle', 220, t, 0.14, 0.3 * vel, out, 0.002, 140);
+      this._noise(t, 0.22, { type: 'highpass', f0: 1800, f1: 1200, q: 0.6, peak: 0.32 * vel, attack: 0.001, out });
+    } else if (kind === 'hat') {
+      this._noise(t, 0.07, { type: 'highpass', f0: 8000, f1: 9500, q: 0.8, peak: 0.16 * vel, attack: 0.001, out });
+    } else if (kind === 'tom') {
+      this._osc('sine', 190, t, 0.35, 0.55 * vel, out, 0.002, 95);
+      this._osc('triangle', 380, t, 0.12, 0.08 * vel, out, 0.002, 190);
+    } else if (kind === 'crash') {
+      this._noise(t, 1.4, { type: 'highpass', f0: 5200, f1: 3800, q: 0.5, peak: 0.2 * vel, attack: 0.002, out });
+      this._noise(t, 0.9, { type: 'bandpass', f0: 7000, f1: 4000, q: 1.2, peak: 0.08 * vel, attack: 0.002, out });
+    }
+  }
+
   /** Lower the ambient pad (0 = silent, 1 = normal), e.g. while an instrument plays. */
   duckPad(level = 1) {
     if (!this.ready || !this.padOut) return;

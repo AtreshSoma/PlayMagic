@@ -42,7 +42,8 @@ const TREE = { name: 'Christmas tree', pegs: () => [[0.5, 0.17], ...[2, 3, 4, 5,
 
 export class PegsGame extends GameBase {
   constructor() {
-    super('pegs', 'Peg Party'); this.quietCombo = true;
+    super('pegs', 'Peg Party'); this.quietCombo = true; this.trackNeeds = null; // turn by turn: nothing is lost by stepping away
+
     this.duration = Infinity; this.maxLives = 0;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false };
     this.cues = [{ cue: 'pinch', key: 'Hold' }, { cue: 'swipe', key: 'Drag' }, { cue: 'open', key: 'Let go' }];

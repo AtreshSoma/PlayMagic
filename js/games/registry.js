@@ -20,6 +20,11 @@ import { SculptorGame } from './sculptor.js';
 import { PegsGame } from './pegs.js';
 import { DeliveryGame } from './delivery.js';
 import { StarCatcherGame } from './starcatcher.js';
+import { EchoGame } from './echo.js';
+import { KeeperDuoGame } from './keeperduo.js';
+import { DrumsGame } from './drums.js';
+import { ArcherGame } from './archer.js';
+import { PuppetsGame } from './puppets.js';
 
 const CLASSES = {
   weaver: WeaverGame,
@@ -37,6 +42,11 @@ const CLASSES = {
   starcatcher: StarCatcherGame,
   pegs: PegsGame,
   delivery: DeliveryGame,
+  echo: EchoGame,
+  keeperduo: KeeperDuoGame,
+  drums: DrumsGame,
+  archer: ArcherGame,
+  puppets: PuppetsGame,
 };
 
 /** [{ ...catalogEntry, create: () => scene }] in hub order. */

@@ -331,8 +331,8 @@ export function drawKey(ctx, label, x, y, h = 22, { alpha = 1, color = '#ffffff'
   ctx.globalAlpha = alpha;
   ctx.font = `600 ${Math.round(h * 0.5)}px Nunito, Inter, system-ui, sans-serif`;
   const w = Math.max(h, ctx.measureText(label).width + h * 0.7);
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.strokeStyle = rgba(color, 0.5); ctx.lineWidth = 1;
+  ctx.fillStyle = 'rgba(12,16,56,0.55)';
+  ctx.strokeStyle = rgba(color, 0.7); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, h * 0.28) : ctx.rect(x - w / 2, y - h / 2, w, h);
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

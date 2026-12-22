@@ -11,7 +11,9 @@ import { drawLumo } from '../games/lumo.js';
 import { drawFruitArt, FRUITS } from '../games/slice.js';
 import { drawKartArt } from '../games/rally.js';
 import { drawRunnerArt } from '../games/rails.js';
-import { drawGift, drawOrnament, drawRide, drawCoin, drawComet, drawGlove, drawBasket, drawBall, isXmas } from '../games/art.js';
+import { drawShadowAnimal } from '../games/puppets.js';
+import { drawCue } from './signifiers.js';
+import { drawGift, drawOrnament, drawRide, drawCoin, drawComet, drawGlove, drawBasket, drawBall, drawLantern, drawBow, drawDrum, drawStick, isXmas } from '../games/art.js';
 
 export function coverBg(w, h, dpr, id) {
   const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
@@ -106,6 +108,33 @@ const HERO = {
   weaver(g, w, h, t) {
     const C = ['#ffd166', '#ff9bd2', '#8ff1ff', '#c7a6ff', '#ffd166']; [[-0.72, 0.3, 0.075], [-0.36, 0.2, 0.055], [0.66, 0.26, 0.08], [0.42, 0.5, 0.05], [-0.6, 0.66, 0.06]].forEach(([u, v, r], i) => { const y = h * v + Math.sin(t * 1.4 + i) * h * 0.025; glow(g, C[i], w / 2 + u * h, y, r * h * 2.6); g.fillStyle = '#fffbe6'; star(g, w / 2 + u * h, y, r * h, 0.5, Math.sin(t + i) * 0.3); });
     drawGlove(g, w / 2 + h * 0.06, h * 0.68, h * 0.5, 0.08, 1, 'pinch'); glow(g, '#ffe08a', w / 2 - h * 0.1, h * 0.44, h * 0.24); g.fillStyle = '#fff6cf'; star(g, w / 2 - h * 0.1, h * 0.44, h * 0.1, 0.5, Math.sin(t * 2) * 0.2);
+  },
+  archer(g, w, h, t) {
+    [[0.62, 0.24, 0.1, '#ff5f7e', 0], [0.26, 0.17, 0.07, '#3fb8ff', 0], [0.66, 0.57, 0.075, '#5fcf78', 0], [0.36, 0.44, 0.095, '#ffd049', 1]].forEach(([u, v, r, c, gold], i) => { const y = h * v + Math.sin(t * 1.4 + i * 2) * h * 0.02; glow(g, c, w / 2 + u * h, y, r * h * 2.4, 0.8); drawLantern(g, w / 2 + u * h, y, r * h, c, { gold, sway: Math.sin(t * 1.6 + i) * 0.1, pattern: i }); });
+    const pull = h * (0.2 + 0.03 * Math.sin(t * 1.5)), x = w / 2 - h * 0.2, y = h * 0.6, a = -0.2; lumo(g, x - h * 0.36, y + h * 0.1, h * 0.17, { dir: 0.9, scarf: true });
+    drawBow(g, x, y, h * 0.27, a, pull); drawGlove(g, x - pull * Math.cos(a), y - pull * Math.sin(a) + h * 0.03, h * 0.17, 0.5, -1, 'pinch'); drawGlove(g, x + h * 0.05, y + h * 0.03, h * 0.17, 0.3, 1, 'pinch');
+    g.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 4; i++) { g.globalAlpha = 0.9 - i * 0.18; g.beginPath(); g.arc(x + h * (0.36 + i * 0.08), y - h * (0.075 + i * 0.012), h * 0.011, 0, TAU); g.fill(); } g.globalAlpha = 1;
+  },
+  drums(g, w, h, t) {
+    const x = w / 2, xm = isXmas(), hit = (o) => Math.max(0, Math.sin(t * 5 + o)) ** 6, C = xm ? ['#d83a4a', '#1f9a63', '#d83a4a'] : ['#ff5fa2', '#7a6bff', '#2fb8d8'], a = hit(0), b = hit(Math.PI);
+    drawDrum(g, 'hat', x - h * 0.66, h * 0.5, h * 0.2, '#ffd166', a, t); drawDrum(g, 'crash', x + h * 0.66, h * 0.46, h * 0.23, '#ffd166', b, t); lumo(g, x, h * 0.42 + a * h * 0.02, h * 0.18, { mood: 'wow' });
+    drawDrum(g, 'snare', x - h * 0.36, h * 0.68, h * 0.18, C[0], a, t); drawDrum(g, 'tom', x + h * 0.36, h * 0.68, h * 0.18, C[2], b, t); drawDrum(g, 'kick', x, h * 0.74, h * 0.21, C[1], hit(1.5), t);
+    drawStick(g, x - h * 0.34, h * (0.65 - (1 - a) * 0.12), h * 0.32, -1, 1 - a); drawStick(g, x + h * 0.34, h * (0.65 - (1 - b) * 0.12), h * 0.32, 1, 1 - b);
+  },
+  puppets(g, w, h, t) {
+    const x = w / 2; g.fillStyle = 'rgba(60,24,44,.92)'; drawShadowAnimal(g, 'dog', x - h * 0.34, h * 0.8, h * 0.29, t, 1); drawShadowAnimal(g, 'rabbit', x + h * 0.34, h * 0.8 - Math.abs(Math.sin(t * 3)) * h * 0.05, h * 0.27, t * 0.6, 1); drawShadowAnimal(g, 'bird', x + h * 0.08, h * 0.32, h * 0.19, t * 0.7, 1); drawShadowAnimal(g, 'butterfly', x - h * 0.42, h * 0.3 + Math.sin(t * 2) * h * 0.02, h * 0.13, t * 0.6);
+  },
+  keeperduo(g, w, h, t) {
+    [[-0.5, 0.2, '#ff7a9e'], [0.56, 0.24, '#ffb14a']].forEach(([u, v, c], i) => drawComet(g, w / 2 + u * h, h * v + Math.sin(t * 2 + i) * h * 0.02, h * 0.06, Math.atan2(0.6, -u), c)); const y = (o) => h * 0.66 + Math.sin(t * 2.4 + o) * h * 0.02;
+    lumo(g, w / 2 - h * 0.37, y(0), h * 0.16, { dir: 0.6, scarf: true }); lumo(g, w / 2 + h * 0.37, y(2), h * 0.16, { dir: -0.6, accent: '#ffb3d9' });
+    drawGlove(g, w / 2 - h * 0.7, y(0) - h * 0.02, h * 0.24, -0.2, -1); drawGlove(g, w / 2 + h * 0.7, y(2) - h * 0.02, h * 0.24, 0.2, 1); drawGlove(g, w / 2 - h * 0.11, h * 0.5, h * 0.24, 0.12, 1); drawGlove(g, w / 2 + h * 0.11, h * 0.5, h * 0.24, -0.12, -1);
+    glow(g, '#ffe08a', w / 2, h * 0.24, h * 0.26, 0.9); g.fillStyle = '#ffd049'; star(g, w / 2, h * 0.24, h * 0.1, 0.5, Math.sin(t * 2) * 0.2);
+  },
+  echo(g, w, h, t) {
+    const now = Math.floor(t * 1.4) % 4; [['open', '#2fb4e8', -0.62, 0.42], ['peace', '#f2609f', -0.24, 0.27], ['fist', '#f5903a', 0.24, 0.27], ['thumbsUp', '#45b96a', 0.62, 0.42]].forEach(([k, c, u, v], i) => {
+      const x = w / 2 + u * h, y = h * v, r = h * (i === now ? 0.165 : 0.145), d = mixHex(c, '#14082e', 0.38); if (i === now) glow(g, c, x, y, r * 2.4); if (isXmas()) drawOrnament(g, x, y, r, c, d, 0, 1); else drawBall(g, x, y, r, c, d); g.fillStyle = mixHex(c, '#14082e', 0.3); g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); drawCue(g, k, x, y, r * 0.5, t, { anim: false, glow: false });
+    });
+    lumo(g, w / 2, h * 0.72, h * 0.17, { dir: [-0.9, -0.4, 0.4, 0.9][now], mood: 'wow' });
   },
   wonderland(g, w, h, t) {
     cloud(g, w * 0.7, h * 0.44, h * 0.13); const R = ['#ff6b7a', '#ffa14a', '#ffe066', '#6be08a', '#5cc8ff', '#a98bff']; R.forEach((c, i) => { g.strokeStyle = c; g.lineWidth = h * 0.05; g.beginPath(); g.arc(w * 0.72, h * 0.95, h * (0.62 - i * 0.048), Math.PI, TAU); g.stroke(); });

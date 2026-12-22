@@ -106,3 +106,59 @@ export function drawBasket(g, x, y, w, k = 0) {
   g.strokeStyle = 'rgba(90,45,15,.45)'; g.lineWidth = w * 0.022; for (let i = 1; i < 4; i++) { g.beginPath(); g.ellipse(0, h * 0.18 * i, w * (0.48 - i * 0.045), h * 0.24, 0, 0.12, Math.PI - 0.12); g.stroke(); }
   g.strokeStyle = isXmas() ? '#d32f3f' : '#f3bf7c'; g.lineWidth = w * 0.06; g.beginPath(); g.ellipse(0, 0, w / 2, h * 0.24, 0, 0, Math.PI); g.stroke(); g.restore();
 }
+
+/** A paper lantern (a bauble at Christmas), r = half its height. */
+export function drawLantern(g, x, y, r, c, { gold = false, sway = 0, pattern = 0 } = {}) {
+  if (isXmas()) { if (gold) { g.fillStyle = '#ffd049'; star(g, x, y, r * 1.35, 0.5, sway); g.fillStyle = '#fff3bd'; star(g, x, y, r * 0.75, 0.5, sway); } else drawOrnament(g, x, y, r, mixHex(c, '#ffffff', 0.15), mixHex(c, '#3a0830', 0.35), sway, pattern); return; }
+  g.save(); g.translate(x, y); g.rotate(sway);
+  g.strokeStyle = mixHex(c, '#401030', 0.45); g.lineWidth = r * 0.07; g.beginPath(); g.moveTo(0, r); g.lineTo(0, r * 1.5); g.stroke(); g.fillStyle = '#ffd98a'; rr(g, -r * 0.1, r * 1.3, r * 0.2, r * 0.42, r * 0.08); g.fill();
+  const q = g.createRadialGradient(0, r * 0.15, r * 0.1, 0, 0, r * 1.15); q.addColorStop(0, '#fff8d8'); q.addColorStop(0.45, mixHex(c, '#ffffff', 0.25)); q.addColorStop(1, mixHex(c, '#5a1040', 0.22));
+  g.fillStyle = q; g.beginPath(); g.ellipse(0, 0, r * 1.02, r * 0.92, 0, 0, TAU); g.fill();
+  g.strokeStyle = mixHex(c, '#5a1040', 0.3); g.globalAlpha *= 0.55; g.lineWidth = r * 0.045; for (const k of [0.36, 0.72]) { g.beginPath(); g.ellipse(0, 0, r * k, r * 0.92, 0, 0, TAU); g.stroke(); } g.globalAlpha /= 0.55;
+  g.fillStyle = gold ? '#e09a1f' : '#5a2a4a'; for (const s of [-1, 1]) { rr(g, -r * 0.4, s * r * 0.9 - r * 0.1, r * 0.8, r * 0.2, r * 0.07); g.fill(); }
+  if (gold) { g.fillStyle = '#fffbe6'; star(g, 0, 0, r * 0.42); }
+  g.restore();
+}
+
+/** Bow held at (x, y), aimed along `a`; the string runs to `pull` px behind it. */
+export function drawBow(g, x, y, r, a, pull, arrow = true) {
+  g.save(); g.translate(x, y); g.rotate(a); g.lineCap = 'round'; g.lineJoin = 'round';
+  const bend = Math.min(1, pull / (r * 3)), tx = -r * (0.18 + bend * 0.3), ty = r * (1 - bend * 0.1);
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = r * 0.04; g.beginPath(); g.moveTo(tx, -ty); g.lineTo(-Math.max(pull, r * 0.18), 0); g.lineTo(tx, ty); g.stroke();
+  for (const [w, c] of [[0.2, 'rgba(24,20,70,.35)'], [0.135, isXmas() ? '#d32f3f' : '#c9824a'], [0.045, isXmas() ? '#ffffff' : '#ffd9a0']]) { g.strokeStyle = c; g.lineWidth = r * w; g.beginPath(); g.moveTo(tx, -ty); g.quadraticCurveTo(r * 0.12, -r * 0.62, r * 0.2, 0); g.quadraticCurveTo(r * 0.12, r * 0.62, tx, ty); g.stroke(); }
+  g.restore(); if (arrow) drawArrow(g, x + Math.cos(a) * (r * 1.15 - pull), y + Math.sin(a) * (r * 1.15 - pull), r * 1.3, a);
+}
+/** An arrow of light whose tip is at (x, y). */
+export function drawArrow(g, x, y, len, a) {
+  g.save(); g.translate(x, y); g.rotate(a); g.lineCap = 'round'; g.strokeStyle = '#ffffff'; g.lineWidth = len * 0.055; g.beginPath(); g.moveTo(-len, 0); g.lineTo(-len * 0.12, 0); g.stroke();
+  g.fillStyle = '#ffd166'; g.beginPath(); g.moveTo(len * 0.04, 0); g.lineTo(-len * 0.2, -len * 0.1); g.lineTo(-len * 0.14, 0); g.lineTo(-len * 0.2, len * 0.1); g.closePath(); g.fill();
+  g.fillStyle = isXmas() ? '#e23b4b' : '#ff7a9e'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-len * 0.8, 0); g.lineTo(-len, s * len * 0.12); g.lineTo(-len * 1.08, s * len * 0.1); g.lineTo(-len * 0.96, 0); g.fill(); } g.restore();
+}
+
+/** One piece of the drum kit. kind: hat | crash (cymbals) or snare | tom | kick. hit 0..1 squashes it. */
+export function drawDrum(g, kind, x, y, r, c, hit = 0, t = 0) {
+  g.save(); g.translate(x, y); g.lineCap = 'round';
+  if (kind === 'hat' || kind === 'crash') {
+    g.strokeStyle = 'rgba(235,240,255,.75)'; g.lineWidth = r * 0.07; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, r * 1.15); g.moveTo(0, r * 1.0); g.lineTo(-r * 0.34, r * 1.3); g.moveTo(0, r * 1.0); g.lineTo(r * 0.34, r * 1.3); g.stroke();
+    const cym = (dy, rot) => { g.save(); g.translate(0, dy); g.rotate(rot); g.fillStyle = '#a86a14'; g.beginPath(); g.ellipse(0, r * 0.06, r, r * 0.3, 0, 0, TAU); g.fill(); const q = g.createLinearGradient(-r, 0, r, 0); q.addColorStop(0, '#ffdf7a'); q.addColorStop(0.35, '#fff6cf'); q.addColorStop(0.6, '#f0b02f'); q.addColorStop(1, '#ffd667'); g.fillStyle = q; g.beginPath(); g.ellipse(0, 0, r, r * 0.3, 0, 0, TAU); g.fill(); g.strokeStyle = 'rgba(140,80,10,.35)'; g.lineWidth = r * 0.02; for (const k of [0.45, 0.72]) { g.beginPath(); g.ellipse(0, 0, r * k, r * 0.3 * k, 0, 0, TAU); g.stroke(); } g.fillStyle = '#ffe9a8'; g.beginPath(); g.ellipse(0, -r * 0.05, r * 0.2, r * 0.1, 0, 0, TAU); g.fill(); g.restore(); };
+    if (kind === 'hat') cym(r * 0.14 - hit * r * 0.05, 0); cym(kind === 'hat' ? -r * 0.06 + hit * r * 0.1 : 0, kind === 'crash' ? Math.sin(t * 22) * 0.2 * hit - 0.08 : 0);
+  } else {
+    const h = r * (kind === 'kick' ? 1.0 : 0.72), sq = 1 - hit * 0.08, ry = r * 0.36; g.scale(1 + hit * 0.03, sq);
+    const q = g.createLinearGradient(-r, 0, r, 0); q.addColorStop(0, mixHex(c, '#14082e', 0.3)); q.addColorStop(0.3, mixHex(c, '#ffffff', 0.22)); q.addColorStop(0.62, c); q.addColorStop(1, mixHex(c, '#14082e', 0.42)); g.fillStyle = q;
+    g.beginPath(); g.moveTo(-r, 0); g.lineTo(-r * 0.96, h); g.ellipse(0, h, r * 0.96, ry, 0, Math.PI, 0, true); g.lineTo(r, 0); g.closePath(); g.fill();
+    if (isXmas()) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = r * 0.07; g.beginPath(); for (let i = 0; i <= 8; i++) { const u = -0.94 + (i / 8) * 1.88; g.lineTo(u * r, (i % 2 ? h * 0.92 : h * 0.12) + Math.sqrt(1 - u * u) * ry); } g.stroke(); }
+    else { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = r * 0.055; for (const u of [-0.72, -0.25, 0.25, 0.72]) { const e = Math.sqrt(1 - u * u) * ry; g.beginPath(); g.moveTo(u * r, e + h * 0.22); g.lineTo(u * r, e + h * 0.74); g.stroke(); } }
+    g.strokeStyle = '#eef2ff'; g.lineWidth = r * 0.09; g.beginPath(); g.ellipse(0, h, r * 0.97, ry, 0, 0.06, Math.PI - 0.06); g.stroke();
+    g.fillStyle = '#d7dcf2'; g.beginPath(); g.ellipse(0, 0, r * 1.03, ry * 1.06, 0, 0, TAU); g.fill();
+    const s = g.createRadialGradient(-r * 0.2, -ry * 0.2, r * 0.1, 0, 0, r); s.addColorStop(0, '#ffffff'); s.addColorStop(1, mixHex('#f4efe2', c, 0.16 + hit * 0.5)); g.fillStyle = s; g.beginPath(); g.ellipse(0, 0, r * 0.94, ry * 0.94, 0, 0, TAU); g.fill();
+    g.fillStyle = rgba(c, 0.55); star(g, 0, 0, ry * 0.5);
+  }
+  g.restore();
+}
+/** Drumstick with its tip at (x, y); swing 0..1 lifts the hand end. */
+export function drawStick(g, x, y, len, side = 1, swing = 0) {
+  g.save(); g.translate(x, y); g.rotate(side * (0.75 + swing * 0.35)); g.lineCap = 'round'; g.strokeStyle = 'rgba(24,20,70,.3)'; g.lineWidth = len * 0.1; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, len); g.stroke();
+  if (isXmas()) { g.strokeStyle = '#ffffff'; g.lineWidth = len * 0.07; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, len); g.stroke(); g.strokeStyle = '#e23b4b'; g.setLineDash([len * 0.08, len * 0.13]); g.lineCap = 'butt'; g.beginPath(); g.moveTo(0, len * 0.1); g.lineTo(0, len); g.stroke(); g.setLineDash([]); }
+  else { g.strokeStyle = '#e9b777'; g.lineWidth = len * 0.07; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, len); g.stroke(); }
+  g.fillStyle = isXmas() ? '#ffd166' : '#f7d6a4'; g.beginPath(); g.ellipse(0, 0, len * 0.055, len * 0.085, 0, 0, TAU); g.fill(); g.restore();
+}

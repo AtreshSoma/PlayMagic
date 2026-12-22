@@ -3,10 +3,10 @@
 // corners, ~6 s). The centre star also records your neutral gaze. Skippable
 // with a flick, Esc or Enter.
 // ---------------------------------------------------------------------------
-import { app } from '../core/app.js';
-import { avgFeature } from '../input/gaze.js';
-import { glowText } from '../ui/draw.js';
-import { TAU, rgba, clamp, easeOutCubic } from '../core/util.js';
+import { app } from '../../core/app.js';
+import { avgFeature } from './gaze.js';
+import { glowText } from '../../ui/draw.js';
+import { TAU, rgba, clamp, easeOutCubic } from '../../core/util.js';
 
 const POINTS = [[0.5, 0.5], [0.08, 0.12], [0.92, 0.12], [0.92, 0.88], [0.08, 0.88]];
 const SETTLE = 0.6, COLLECT = 0.75;

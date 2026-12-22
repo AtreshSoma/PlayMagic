@@ -12,6 +12,9 @@
 // Three lights; a crash costs one, with a moment of invulnerability after.
 //
 // A 1.2 s calibration ("stand tall in the middle") learns where you stand.
+// With the camera, the Pose Landmarker (a small extra download, loaded the first time
+// Neon Rails opens) tracks your shoulders for true full-body play; until it is ready,
+// or if it can't load, the head stands in for the body.
 // Fallbacks so anyone can play: hand swipes (camera), ← → ↑ ↓ / A D W S /
 // Space keys, or swipe with the mouse / a finger.
 // ---------------------------------------------------------------------------
@@ -54,6 +57,8 @@ export function drawRunnerArt(ctx, x, y, s, ph, jumping) {
 export class RailsGame extends GameBase {
   constructor() {
     super('rails', 'Neon Rails');
+    this.trackNeeds = 'face';
+    this.quietCombo = true;
     this.duration = Infinity; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'bodyStep', key: '← →' }, { cue: 'bodyJump', key: '↑ / Space' }, { cue: 'bodyCrouch', key: '↓ / S' }];
@@ -69,12 +74,23 @@ export class RailsGame extends GameBase {
         : { icon: 'swipe', html: '<b>← →</b> switch lines · <b>↑</b> jump · <b>↓</b> slide<small>Or swipe with the mouse / a finger</small>' };
   }
 
+  /** Ask the vision engine for the pose model; once it is running the face model can rest. */
+  get needs() { return { pose: true, face: app.vision?.poseState !== 'ready' }; }
+
+
+  /** The body source: shoulders from the pose model when available, else the face. */
+  bodySource() {
+    const inp = app.input;
+    if (app.vision?.poseState === 'ready' && (inp.pose.present || !inp.face.present)) return ['pose', inp.pose];
+    return ['face', inp.face];
+  }
+
   get useBody() { return app.mode === 'camera' && (this.body.state === 'ready' || this.body.state === 'calibrating'); }
 
   reset() {
     this.lane = 0; this.x = 0; this.jumpT = 0; this.slideT = 0; this.inv = 0;
     this.speed = 0.55; this.dist = 0; this.coins = 0; this.objs = []; this.spawnZ = 0.3; this.road = 0;
-    this.board = 0; this.magnet = 0; this.hitFlash = 0; this.runT = 0; this.drag = null;
+    this.board = 0; this.magnet = 0; this.hitFlash = 0; this.runT = 0; this.drag = null; this.bodyLane = 0; this.bodySrc = null;
     this.body.reset();
     this.buildings = Array.from({ length: 16 }, (_, i) => this.newBuilding(i / 16));
   }
@@ -85,6 +101,8 @@ export class RailsGame extends GameBase {
     return { z, side: Math.random() < 0.5 ? -1 : 1, w: rand(0.6, 1.1), h: rand(0.9, 2.2), hue: pick(BUILDING_HUES), win: Math.random() * 1000, off: rand(0, 0.5) };
   }
 
+  /** Coins chain quietly here: the coin multiplier (status line) is the only "×" a player needs to read. */
+  hit() { this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo); }
   get mult() { return (1 + Math.min(4, Math.floor(this.coins / 50))) * (this.board > 0 ? 2 : 1); }
   get jumpH() { return this.jumpT > 0 ? Math.sin((1 - this.jumpT / JUMP_T) * Math.PI) : 0; }
   get sliding() { return this.slideT > 0; }
@@ -101,9 +119,17 @@ export class RailsGame extends GameBase {
 
   readInput(dt) {
     const inp = app.input, fb = inp.fb;
-    this.body.update(dt, inp.face);
+    const [src, point] = this.bodySource();
+    // switching between head and shoulders moves the reference point: learn it again
+    if (src !== this.bodySrc) { if (this.bodySrc && this.body.state !== 'none') this.body.calibrate(); this.bodySrc = src; }
+    this.body.update(dt, point);
     if (this.body.state === 'ready') {
-      if (this.body.lane !== this.lane) { this.lane = this.body.lane; app.audio.tick(this.lane * 0.5, 0.35); }
+      // Apply the body lane only when the BODY changes lane, so keys and hand swipes still work
+      // in camera mode (they used to be snapped back to the body lane on the very next frame).
+      if (this.body.lane !== this.bodyLane) {
+        this.bodyLane = this.body.lane;
+        if (this.lane !== this.bodyLane) { this.lane = this.bodyLane; app.audio.tick(this.lane * 0.5, 0.35); }
+      }
       if (this.body.jumped) this.jump();
       if (this.body.ducking) this.slideT = Math.max(this.slideT, 0.18);
     }
@@ -121,7 +147,11 @@ export class RailsGame extends GameBase {
     this.aWas = fb.held('KeyA'); this.dWas = fb.held('KeyD');
     // pointer swipes (mouse drag or finger)
     const m = inp.mouseHand;
-    if (fb.down && !this.drag) this.drag = { x: m.x, y: m.y };
+    if (fb.down && !this.drag && !this.dragBlocked) {
+      // a press on the Home button or the dock is not a jump
+      if (app.ui.globalFocus) this.dragBlocked = true; else this.drag = { x: m.x, y: m.y };
+    }
+    if (!fb.down) this.dragBlocked = false;
     if (!fb.down && this.drag) {
       const dx = m.x - this.drag.x, dy = m.y - this.drag.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 40) {

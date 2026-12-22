@@ -10,6 +10,7 @@ import { TAU, clamp, damp, ease } from '../core/util.js';
 import { drawHand, drawFace } from './icons.js';
 import { starPath } from './props.js';
 import { glowSprite } from '../fx/sprites.js';
+import { stickers } from '../core/stickers.js';
 
 function drawCamera(ctx, s, t, sleepy) {
   ctx.save();
@@ -95,13 +96,28 @@ export class Hud {
 export const sleepyCamera = (ctx, s, t) => drawCamera(ctx, s * 0.8, t, true);
 
 // ------------------------------------------------------------------ star jar
+/** A round, scalloped gold sticker with a star: the sticker-book reward. */
+export function drawSticker(ctx, s, t = 0) {
+  ctx.save(); ctx.rotate(Math.sin(t * 3) * 0.08);
+  ctx.fillStyle = '#ffd84a'; ctx.beginPath();
+  for (let i = 0; i <= 24; i++) { const a = (i / 24) * TAU, r = s * (i % 2 ? 0.9 : 1); i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  ctx.fill();
+  ctx.fillStyle = '#fff6c8'; starPath(ctx, s * 0.55, 5, 0.45); ctx.fill();
+  ctx.restore();
+}
+
 export class StarJar {
   constructor(max = 10) { this.max = max; this.count = 0; this.shown = 0; this.wiggle = 0; this.goals = 0; this.total = 0; this.bump = 0; }
 
   /** Adds a star; returns true when the jar just filled up. `total` is the round's points. */
   add(n = 1) {
     this.count += n; this.wiggle = 1; this.total += n; this.bump = 1;
-    if (this.count >= this.max) { this.count = 0; this.goals++; return true; }
+    if (this.count >= this.max) {
+      this.count = 0; this.goals++;
+      // a full jar earns this world's sticker (shown on Home)
+      if (stickers.award(app.scenes?.name)) app.hud?.toast((ctx, s, t) => drawSticker(ctx, s, t), 2.6);
+      return true;
+    }
     return false;
   }
 

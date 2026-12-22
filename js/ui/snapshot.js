@@ -29,7 +29,6 @@ export class Snapshots {
       if (!src || !src.width) continue;
       const cs = getComputedStyle(src);
       ctx.globalAlpha = id === 'mirror' ? parseFloat(cs.opacity) || 0 : 1;
-      ctx.globalCompositeOperation = id === 'mirror' && app.mirror.mode === 'ethereal' ? 'source-over' : 'source-over';
       try { ctx.drawImage(src, 0, 0, c.width, c.height); } catch { /* tainted or lost context: skip layer */ }
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -40,13 +39,21 @@ export class Snapshots {
     ctx.font = `600 ${Math.round(c.width * 0.014)}px Nunito, Inter, sans-serif`;
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
     ctx.fillText(`PlayMagic · ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`, c.width - pad * 2, c.height - pad * 2);
-    try { this.url = c.toDataURL('image/png'); } catch { this.url = null; }
-    if (!this.url) return;
-    this.img.src = this.url;
-    this.el.hidden = false;
-    this.el.classList.remove('show'); void this.el.offsetWidth; this.el.classList.add('show');
-    this.hideT = 5;
     app.fx.flash('#ffffff', 0.5);
+    // Encode off the frame: a synchronous toDataURL of a 1600 px image stalled play for 50–150 ms.
+    const show = (url) => {
+      if (!url) return;
+      if (this.url?.startsWith('blob:')) URL.revokeObjectURL(this.url);
+      this.url = url;
+      this.img.src = url;
+      this.el.hidden = false;
+      this.el.classList.remove('show'); void this.el.offsetWidth; this.el.classList.add('show');
+      this.hideT = 5;
+    };
+    try {
+      if (c.toBlob) c.toBlob((b) => show(b && URL.createObjectURL(b)), 'image/png');
+      else show(c.toDataURL('image/png'));
+    } catch { /* tainted canvas: nothing to show */ }
   }
 
   save() {

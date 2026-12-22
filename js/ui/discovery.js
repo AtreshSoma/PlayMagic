@@ -37,14 +37,19 @@ export function discover(id) {
   if (isFound(id) || !MAGICS.some((m) => m.id === id)) return;
   found().push(id);
   app.store.save();
-  if (app.mode !== 'camera' || ['intro', 'initiation', 'hub'].includes(app.scenes.name)) return; // recorded quietly: the tutorial has its own moments, and Home stays calm
-  const sc = app.scenes.current;
-  if (sc?.isGame && sc.state === 'play') return; // never pop a card over live gameplay
+  if (app.mode !== 'camera' || ['intro', 'initiation'].includes(app.scenes.name) || app.scenes.trans) return; // the start click and tutorial stay calm
   const m = MAGICS.find((x) => x.id === id);
+  const sc = app.scenes.current;
+  // Home and live play get a quiet toast (a big card would cover the game); elsewhere the full moment.
+  if (app.scenes.name === 'hub' || (sc?.isGame && sc.state === 'play')) {
+    app.hud.toast(`New magic: ${m.name} · ${found().length} of ${MAGICS.length} in your Spellbook`, '✦', 2600);
+    app.audio.chime(1318, { vel: 0.25, bright: 1, dur: 1.2 });
+    return;
+  }
   app.hud.celebrate(m, found().length, MAGICS.length);
 }
 
-/** Next suggestion for the coach. Face magics are skipped without a camera face. */
+/** Next suggestion for the coach. */
 export function nextMagic() {
   return MAGICS.find((m) => !isFound(m.id)) || null;
 }

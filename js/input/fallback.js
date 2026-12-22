@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Mouse & keyboard fallback ("no camera needed"). Produces the same events as the
 // camera pipeline so every feature can be tested without a webcam.
-//   mouse move  → hand cursor + gaze      left hold → pinch, release → palm
+//   mouse move  → hand cursor             left hold → pinch, release → palm
 //   shift-drag / right-drag → rune casting    wheel → two-hand zoom
 //   Space blink · ←/→/↑ swipes · 1 smile · 2 mouth · 3 brows · 4 focus
 //   A/D head tilt · 7/8/9 cast ◯/△/꩜ · G moves · L trophies
@@ -86,7 +86,11 @@ export class Fallback {
       if (!e.repeat) this.tapUntil[e.code] = now() + 0.22;
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.code); this.shift = e.shiftKey; });
-    window.addEventListener('blur', () => { this.keys.clear(); this.tapUntil = {}; this.down = false; this.right = false; this.fingers.clear(); this.mainId = null; });
+    // Leaving the window while the button is held releases the pinch too (as a cancel, never a tap).
+    window.addEventListener('blur', () => {
+      this.keys.clear(); this.tapUntil = {}; this.right = false; this.fingers.clear(); this.mainId = null;
+      if (this.down) { this.down = false; this.queue.push({ type: '_up', cancel: true }); }
+    });
   }
 
   /** Held now, or tapped within the last 0.22 s (so a quick tap still registers for a few frames). */

@@ -30,7 +30,6 @@ import { Settings } from './ui/settings.js';
 import { Hall } from './ui/hall.js';
 import { SceneManager, OverlayManager } from './scenes/manager.js';
 import { IntroScene } from './scenes/intro.js';
-import { CalibrationScene } from './scenes/calibration.js';
 import { InitiationScene } from './scenes/initiation.js';
 import { HubScene } from './scenes/hub.js';
 import { REGISTRY } from './games/registry.js';
@@ -41,17 +40,18 @@ import { Pause } from './ui/pause.js';
 import { GesturePill } from './ui/pill.js';
 import { Snapshots } from './ui/snapshot.js';
 import { Help } from './ui/help.js';
+import { QualityGovernor } from '../wonderland/js/shared/governor.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = (id) => document.getElementById(id);
 /** Route of the self-contained kids' portal (see wonderland/README.md). */
-const KIDS_REALM_URL = 'wonderland/';
+const KIDS_REALM_URL = 'wonderland/', RESUME = 'aetheria.resume';
 const fxCanvas = $('fx');
 const fx = fxCanvas.getContext('2d');
 // The pointer (hand / mouse cursor, hover light, tips) sits above the HTML layer so it is never hidden behind Home or a panel.
 const ptrCanvas = $('pointer');
 const ptrCtx = ptrCanvas.getContext('2d');
-let feedback, gestureFx, intro, hub, calibration, initiation, hall, snapshots;
+let feedback, gestureFx, intro, hub, initiation, hall, snapshots;
 
 function applyThemeCss() {
   document.documentElement.dataset.theme = app.themeKey;
@@ -88,9 +88,9 @@ const actions = {
       app.vision = vision; app.mode = 'camera'; app.mirror.active = true;
       return true;
     } catch (err) {
-      console.warn('[PlayMagic] vision unavailable:', err);
+      console.warn('[PlayMagic] camera unavailable:', err);
       vision.stop();
-      app.hud.toast(err.message || 'The camera could not start. You can still play with a mouse, keys or touch.', '', 7000);
+      if (err.code !== 'cancelled') app.hud.toast(err.message || 'The camera could not start. You can still play with a mouse, keys or touch.', '', 7000);
       return false;
     } finally {
       actions.camBusy = false;
@@ -98,10 +98,14 @@ const actions = {
     }
   },
   syncUi() { hub?.syncUi(); },
+  /** While the camera or the models are still loading: play with the mouse right now instead. */
+  cancelCamera() { if (actions.camBusy) actions.visionCache?.abort(); },
+  /** Release the camera; mouse, keys and touch carry on. */
+  cameraOff() { app.vision?.stop(); app.vision = null; app.mode = 'fallback'; app.mirror.active = false; actions.syncUi(); },
   /** The camera was unplugged or taken by another app: stop politely and keep the round safe. */
   cameraLost() {
-    app.vision?.stop(); app.vision = null;
-    app.mode = 'fallback'; app.mirror.active = false; actions.syncUi();
+    if (app.mode !== 'camera') return;
+    actions.cameraOff();
     const sc = app.scenes.current;
     if (sc?.isGame && sc.state === 'play' && !app.overlays.active) app.overlays.open('pause');
     app.hud.toast('The camera stopped. You can turn it on again, or play with mouse, keys or touch.', '', 6000);
@@ -109,8 +113,7 @@ const actions = {
   /** Camera button: camera off → everything keeps working with mouse, keys and touch. */
   async toggleCamera() {
     if (app.mode === 'camera') {
-      app.vision?.stop(); app.vision = null;
-      app.mode = 'fallback'; app.mirror.active = false;
+      actions.cameraOff();
       app.hud.toast('Camera off. Mouse, keys and touch still work.', '', 2400);
     } else {
       app.hud.toast('Starting the camera…', '', 6000);
@@ -161,6 +164,8 @@ const actions = {
     if (actions.leaving) return;
     actions.leaving = true;
     app.audio.whoosh(1);
+    try { sessionStorage.setItem(RESUME, JSON.stringify({ camera: app.mode === 'camera', t: Date.now() })); } catch { /* storage blocked */ }
+    store.flush();
     app.vision?.stop();
     setTimeout(() => { location.href = KIDS_REALM_URL; }, 350);
   },
@@ -171,7 +176,6 @@ const actions = {
     if (app.overlays.active) return app.overlays.close();
     const n = app.scenes.name;
     if (n === 'intro') return;
-    if (n === 'calibration') return calibration.finish(true);
     if (n === 'initiation') return initiation.skipAll();
     if (app.scenes.current.isGame && app.scenes.current.state === 'play') return app.overlays.open('pause');
     if (n !== 'hub') actions.goHub();
@@ -188,25 +192,19 @@ const QUALITY = [
   { name: 'Balanced', dpr: 1.4, tap: 0.75, fx: 0.72 },
   { name: 'Battery saver', dpr: 1.1, tap: 0.55, fx: 0.5 },
 ];
-const governor = { level: 0, ema: 16.7, slowT: 0, fastT: 0, coolT: 0, wait: 8, upAt: -99 };
+const governor = new QualityGovernor({ steps: QUALITY.length, onChange: (level) => applyQuality(level) });
 function applyQuality(level, announce = false) {
-  governor.level = level;
+  governor.set(level);
   const q = QUALITY[level];
   app.qualityScale = q.tap; app.fxScale = q.fx; app.qualityName = q.name;
+  document.body.classList.toggle('q-saver', level === QUALITY.length - 1);
   resize();
   if (announce && app.overlays?.active !== 'settings') app.hud?.toast(`Picture quality: ${q.name}`, '', 1600);
 }
 function govern(dtMs) {
   const mode = store.data.settings.quality || 'auto';
   if (mode !== 'auto') return;
-  governor.ema += (Math.min(dtMs, 60) - governor.ema) * 0.05;
-  governor.coolT = Math.max(0, governor.coolT - dtMs / 1000);
-  if (governor.coolT > 0 || document.hidden) return;
-  if (governor.ema > 21) { governor.slowT += dtMs / 1000; governor.fastT = 0; } else if (governor.ema < 17.6) { governor.fastT += dtMs / 1000; governor.slowT = 0; } else { governor.slowT = governor.fastT = 0; }
-  if (governor.slowT > 2.5 && governor.level < QUALITY.length - 1) {
-    governor.wait = app.t - governor.upAt < 20 ? Math.min(120, governor.wait * 3) : 8;
-    applyQuality(governor.level + 1); governor.slowT = 0; governor.coolT = 6;
-  } else if (governor.fastT > governor.wait && governor.level > 0) { governor.upAt = app.t; applyQuality(governor.level - 1); governor.fastT = 0; governor.coolT = 6; }
+  governor.update(dtMs);
 }
 app.setQuality = (mode) => {
   store.setting('quality', mode);
@@ -215,7 +213,10 @@ app.setQuality = (mode) => {
 
 // ------------------------------------------------------------------ setup
 function resize() {
+  const oldW = app.W, oldH = app.H;
   app.W = window.innerWidth; app.H = window.innerHeight;
+  // scenes with layouts stored in pixels re-fit them (Light Mirror, tutorial, Sculptor…)
+  if ((oldW !== app.W || oldH !== app.H) && oldW && oldH) app.scenes?.current?.onResize?.(app.W / oldW, app.H / oldH);
   app.dpr = Math.min(window.devicePixelRatio || 1, QUALITY[governor.level].dpr);
   fxCanvas.width = Math.round(app.W * app.dpr); fxCanvas.height = Math.round(app.H * app.dpr);
   ptrCanvas.width = fxCanvas.width; ptrCanvas.height = fxCanvas.height;
@@ -260,9 +261,8 @@ function boot() {
   app.overlays.register('pause', new Pause());
 
   app.scenes = new SceneManager();
-  intro = new IntroScene(); calibration = new CalibrationScene(); initiation = new InitiationScene(); hub = new HubScene();
+  intro = new IntroScene(); initiation = new InitiationScene(); hub = new HubScene();
   app.scenes.register('intro', intro);
-  app.scenes.register('calibration', calibration);
   app.scenes.register('initiation', initiation);
   app.scenes.register('hub', hub);
   for (const g of REGISTRY) app.scenes.register(g.id, g.create());
@@ -272,10 +272,12 @@ function boot() {
   const qm = s.quality || 'auto';
   applyQuality(qm === 'saver' ? 2 : 0);
   window.addEventListener('resize', resize);
-  // Leaving the tab mid-game pauses it.
-  document.addEventListener('visibilitychange', () => { const sc = app.scenes.current; if (document.hidden && sc?.isGame && sc.state === 'play' && !app.overlays.active) app.overlays.open('pause'); });
+  watchPixelRatio();
+  window.addEventListener('pagehide', () => store.flush()); // a just-earned best score is never lost
+  document.addEventListener('visibilitychange', onVisibility);
   app.audio.setSeason(app.themeKey);
   app.scenes.go('intro', {}, { instant: true });
+  resumeFromWonderland();
   last = performance.now();
   requestAnimationFrame(frame);
   // While the start screen is up: get the slow parts of Home and sound out of the way.
@@ -297,15 +299,48 @@ function topShade(g, W) {
   g.fillStyle = s; g.fillRect(-20, -20, W + 40, 140);
 }
 
-/** Nobody in the picture and nothing pressed for a while: pause, so walking away never costs a life. */
-let awayT = 0;
-function pauseWhenAway(dt) {
-  const sc = app.scenes.current, inp = app.input, fb = inp.fb;
-  const playing = app.mode === 'camera' && sc?.isGame && sc.state === 'play' && !app.overlays.active;
-  const here = inp.cameraHandsPresent || inp.face.present || app.t - Math.max(fb.lastMove, fb.lastKey) < 6;
-  awayT = playing && !here ? awayT + dt : 0;
-  if (awayT < 6) return;
-  awayT = 0; app.overlays.open('pause'); app.hud.toast('Paused. Step back into the picture when you are ready.', '', 5000);
+/** Moving the window to a screen with a different pixel ratio fires no resize event. */
+function watchPixelRatio() {
+  if (!window.matchMedia) return;
+  const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  mq.addEventListener?.('change', () => { resize(); watchPixelRatio(); }, { once: true });
+}
+
+/**
+ * Leaving the tab pauses the round. A camera left running in a background tab is
+ * released after 30 s and comes back (permission is already granted) with the tab.
+ */
+let hiddenTimer = 0, resumeCam = false;
+function onVisibility() {
+  clearTimeout(hiddenTimer);
+  if (document.hidden) {
+    store.flush();
+    const sc = app.scenes.current;
+    if (sc?.isGame && sc.state === 'play' && !app.overlays.active) app.overlays.open('pause');
+    hiddenTimer = setTimeout(() => { if (app.mode === 'camera') { resumeCam = true; actions.cameraOff(); } }, 30000);
+  } else if (resumeCam) {
+    resumeCam = false;
+    actions.startCamera().then((ok) => ok && app.hud.toast('Welcome back! The camera is on again.'));
+  }
+}
+
+/**
+ * Coming back from Wonderland: skip the start screen. The camera reopens only when
+ * it was on and is already allowed (no question without a click); sound starts with
+ * the first click or key, as browsers require.
+ */
+async function resumeFromWonderland() {
+  let info = null;
+  try { info = JSON.parse(sessionStorage.getItem(RESUME) || 'null'); sessionStorage.removeItem(RESUME); } catch { /* storage blocked */ }
+  const fromUrl = new URLSearchParams(location.search).get('resume') === 'hub';
+  if (fromUrl) history.replaceState(null, '', location.pathname + location.hash);
+  if (!info && !fromUrl || info && Date.now() - info.t > 6 * 3600e3) return; // hours later: show the start screen
+  intro.state = 'resumed';
+  app.audio.init(); app.audio.setVolume(store.data.settings.volume); app.audio.setMuted(store.data.settings.muted);
+  app.mode = 'fallback'; actions.afterCalibration();
+  let granted = false;
+  try { granted = (await navigator.permissions?.query({ name: 'camera' }))?.state === 'granted'; } catch { /* not supported */ }
+  if (info?.camera && granted && await actions.startCamera()) app.hud.toast('Welcome back! The camera is on.');
 }
 
 // ------------------------------------------------------------------ loop
@@ -326,7 +361,6 @@ function frame(now) {
   app.audio.update(dt);
   feedback.update(dt);
   gestureFx.update(dt);
-  pauseWhenAway(dt);
   app.overlays.update(dt);
   app.scenes.update(dt);
   app.particles.update(dt * app.timeScale);
@@ -353,7 +387,7 @@ function frame(now) {
     app.particles.draw(fx);
     app.fx.draw(fx);
     gestureFx.draw(fx);
-    app.mirror.drawHands(fx, inp.hands);
+    if (!app.scenes.current?.hideSelf) app.mirror.drawHands(fx, inp.hands);
     app.scenes.drawFront(fx);
     fx.restore();
     app.fx.drawFlash(fx);
@@ -373,7 +407,9 @@ function fatal(err) {
   console.error(err);
   const b = $('boot');
   b.hidden = false;
-  b.innerHTML = `<h1>PlayMagic could not start</h1><p>${String(err && err.message || err)}</p><p>Try a current Chrome, Edge, Firefox or Safari, served from <code>http://localhost</code>.</p>`;
+  const p = document.createElement('p'); p.textContent = String(err && err.message || err); // text, never markup
+  b.innerHTML = '<h1>PlayMagic could not start</h1><p>Try a current Chrome, Edge, Firefox or Safari, served from <code>http://localhost</code>.</p>';
+  b.firstChild.after(p);
 }
 
 if (location.protocol !== 'file:') {

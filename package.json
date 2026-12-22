@@ -1,0 +1,11 @@
+{
+  "name": "playmagic",
+  "private": true,
+  "type": "module",
+  "description": "PlayMagic and Wonderland: games you play by moving (no build step, no dependencies).",
+  "scripts": {
+    "test": "node --test tests/pure.test.js tests/shared.test.js && node tests/gestures.test.mjs && node tests/site.test.mjs",
+    "serve": "npx serve .",
+    "e2e": "node tests/e2e/smoke.mjs"
+  }
+}

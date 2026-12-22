@@ -20,7 +20,7 @@ import { GameBase, HUD_Y } from './base.js';
 import { drawLumo } from './lumo.js';
 import { drawCoin } from './art.js';
 import { roundRect } from '../ui/draw.js';
-import { TAU, rand, pick, clamp, approach } from '../core/util.js';
+import { TAU, rand, pick, clamp, approach, withSeed } from '../core/util.js';
 
 const ROWS = 14;
 const AIR = 0, GROUND = 1, BRICK = 2, CRYSTAL = 3, USED = 4, TOWER = 5, CLOUD = 6;
@@ -124,6 +124,7 @@ export class KingdomGame extends GameBase {
   constructor() {
     super('kingdom', 'Sky Kingdom');
     this.pad = { left: ['left', 'right'], right: ['spark', 'jump'], has: (k) => k !== 'spark' || this.p.wand }; // finger buttons (js/ui/touchpad.js)
+    this.trackNeeds = 'any';
     this.duration = Infinity; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'steer', key: '← →' }, { cue: 'flick', key: '↑ / Space' }, { cue: 'peace', key: 'P' }];
@@ -138,7 +139,8 @@ export class KingdomGame extends GameBase {
   reset() { this.level = 0; this.coinsGot = 0; this.startLevel(); }
 
   startLevel() {
-    this.L = generate(this.level);
+    // Daily Challenge: the same worlds for every player today
+    this.L = app.daily?.game === 'kingdom' ? withSeed(app.daily.seed + this.level, () => generate(this.level)) : generate(this.level);
     this.enemies = this.L.enemies.map((e) => ({ ...e, vx: -1.6, dead: 0, w: 0.8, h: 0.8 }));
     this.items = []; this.sparks = []; this.pops = [];
     this.p = { x: 3, y: 9.5, vx: 0, vy: 0, w: 0.72, h: 0.85, ground: false, jumps: 0, dir: 1, big: false, wand: false, inv: 0, sq: 1, coyote: 0, buffer: 0 };
@@ -164,7 +166,7 @@ export class KingdomGame extends GameBase {
     if (!dir) {
       const kd = (fb.held('ArrowRight') || fb.held('KeyD') ? 1 : 0) - (fb.held('ArrowLeft') || fb.held('KeyA') ? 1 : 0);
       if (kd) dir = kd;
-      else if (fb.down && inp.mouseHand.present && !touching()) { const px = this.p.x * this.T - this.camX; dir = Math.abs(inp.mouseHand.x - px) > 40 ? Math.sign(inp.mouseHand.x - px) : 0; }
+      else if (fb.down && inp.mouseHand.present && !touching() && !app.ui.globalFocus) { const px = this.p.x * this.T - this.camX; dir = Math.abs(inp.mouseHand.x - px) > 40 ? Math.sign(inp.mouseHand.x - px) : 0; }
       else if (!cam && inp.face.present && Math.abs(inp.vals.tilt) > 0.2) dir = Math.sign(inp.vals.tilt);
     }
     for (const e of inp.events) {
@@ -177,7 +179,17 @@ export class KingdomGame extends GameBase {
   }
 
   // ------------------------------------------------------------------ physics
-  moveBody(b, dt, isPlayer) {
+  moveBody(b, dt, isPlayer, carry = true) {
+    // Fixed small steps: at a slow frame (dt 0.05) a falling body moved more than one tile per
+    // step and could pass straight through one-tile clouds and bricks.
+    const STEP = 1 / 120;
+    if (dt > STEP) {
+      const n = Math.ceil(dt / STEP);
+      let ground = false, hitWall = false;
+      for (let i = 0; i < n; i++) { this.moveBody(b, dt / n, isPlayer, i === n - 1); ground = b.ground; hitWall = hitWall || b.hitWall; }
+      b.ground = ground; if (hitWall) b.hitWall = true;
+      return;
+    }
     // X
     b.x += b.vx * dt;
     const top = b.y - b.h, bot = b.y - 0.02;
@@ -203,7 +215,8 @@ export class KingdomGame extends GameBase {
     // moving clouds
     for (const m of this.L.movers) {
       const mx = m.x, my = m.y;
-      if (b.vy >= 0 && b.x > mx - 0.1 && b.x < mx + m.w + 0.1 && b.y >= my && b.y - b.vy * dt <= my + 0.15) { b.y = my; b.vy = 0; b.ground = true; b.x += m.dx || 0; }
+      // the cloud's per-frame motion is carried once per frame (on the last sub-step), not per step
+      if (b.vy >= 0 && b.x > mx - 0.1 && b.x < mx + m.w + 0.1 && b.y >= my && b.y - b.vy * dt <= my + 0.15) { b.y = my; b.vy = 0; b.ground = true; if (carry) b.x += m.dx || 0; }
     }
   }
 

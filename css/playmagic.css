@@ -177,3 +177,12 @@ body[data-scene="intro"] #intro, body[data-scene="hub"] #home { opacity: 1; visi
 @media (prefers-contrast: more) { :root { --dim: var(--ink); --line: currentColor; } .chrome { background: #0a0e28; box-shadow: 0 0 0 2px #fff; } .tile, .panel { box-shadow: 0 0 0 2px var(--ink); } }
 .has-pad #coach { bottom: auto; top: 138px; }
 @media (max-width: 560px) { #gamebar { left: 10px; gap: 6px; } #gamebar [data-k="home"] span { display: none; } body[data-scene="initiation"] #gamebar [data-k="home"] span { display: inline; } #coach { font-size: 1rem; } }
+/* Today's star: one game a day (js/core/daily.js) */
+.daily { display: flex; align-items: center; gap: clamp(14px, 2.4vw, 28px); width: 100%; margin-top: clamp(28px, 4.5vh, 44px); padding: 14px clamp(16px, 2.4vw, 28px) 14px 14px; border-radius: 28px; background: var(--card); color: var(--ink); text-align: left; box-shadow: var(--lift); transition: transform .25s, box-shadow .25s; }
+.daily-art { flex: none; width: clamp(104px, 15vw, 176px); aspect-ratio: 8 / 5; border-radius: 18px; overflow: hidden; } .daily-art canvas { display: block; width: 100%; height: 100%; }
+.daily-txt { flex: 1; min-width: 0; display: grid; gap: 2px; } .daily-txt small { font-size: 1rem; font-weight: 700; color: var(--ui-text); } .daily-txt strong { font: 900 clamp(1.25rem, 2.2vw, 1.7rem)/1.15 var(--display); letter-spacing: -.025em; } .daily-say { font-size: 1rem; color: var(--dim); }
+.daily-days { display: grid; justify-items: center; font-size: .95rem; font-weight: 600; color: var(--dim); } .daily-days b { font: 900 1.8rem/1 var(--display); color: var(--ink); } .daily-days[hidden] { display: none; }
+.daily.hover { transform: translateY(-3px); box-shadow: var(--lift); }
+@media (max-width: 700px) { .daily { flex-wrap: wrap; } .daily-txt { flex: 1 1 0; } .daily-days { display: none; } .daily .btn { width: 100%; } }
+#intro .skip { margin-top: 14px; } #intro .skip[hidden] { display: none; }
+@media (min-width: 1180px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; } }

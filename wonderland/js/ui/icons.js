@@ -249,6 +249,19 @@ export const icon = {
   },
 
   /** Hub art for the new worlds. */
+  /** Breathing Bubbles: a sleepy cloud blowing a bubble. */
+  breatheIcon(ctx, s, t) {
+    const k = 1 + Math.sin(t * 1.2) * 0.06;
+    ctx.save(); ctx.scale(k, k);
+    ctx.fillStyle = '#eef4ff';
+    for (const [x, y, r] of [[-0.35, 0.1, 0.32], [0.3, 0.12, 0.3], [0, -0.1, 0.42]]) { ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = '#4a5a8a'; ctx.lineWidth = s * 0.06; ctx.lineCap = 'round';
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(d * s * 0.15 - s * 0.06, -s * 0.05); ctx.lineTo(d * s * 0.15 + s * 0.06, -s * 0.05); ctx.stroke(); }
+    ctx.restore();
+    const b = 0.5 + 0.5 * Math.sin(t * 1.2);
+    ctx.strokeStyle = 'rgba(160, 230, 255, 0.9)'; ctx.lineWidth = s * 0.05;
+    ctx.beginPath(); ctx.arc(s * 0.62, -s * 0.45, s * (0.12 + b * 0.12), 0, Math.PI * 2); ctx.stroke();
+  },
   boopIcon(ctx, s, t) {
     ctx.save(); ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.ellipse(0, s * 0.45, s * 0.6, s * 0.18, 0, 0, TAU); ctx.fill();
     const up = (Math.sin(t * 2.5) + 1) / 2;

@@ -31,6 +31,11 @@ import { SymphonyMode } from './modes/symphony.js';
 import { BoopMode } from './modes/boop.js';
 import { BasketMode } from './modes/basket.js';
 import { MonsterMode } from './modes/monster.js';
+import { BreatheMode } from './modes/breathe.js';
+import { stickers } from './core/stickers.js';
+import { PlayClock } from './core/playclock.js';
+import { RestMode } from './modes/rest.js';
+import { QualityGovernor } from './shared/governor.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -45,19 +50,12 @@ let parent, mirrorAlpha = 0, lastCamState = 'off', last = 0;
 // Adaptive resolution: if frames run long (>21 ms smoothed for 2.5 s) the
 // canvas drops to a lower pixel ratio; it climbs back when there's headroom.
 const DPR_STEPS = [2, 1.5, 1.1];
-const gov = { step: 0, ema: 16.7, slow: 0, fast: 0, cool: 0 };
-function govern(dtMs) {
-  gov.ema += (Math.min(dtMs, 60) - gov.ema) * 0.05;
-  gov.cool = Math.max(0, gov.cool - dtMs / 1000);
-  if (gov.cool > 0 || document.hidden) return;
-  if (gov.ema > 21) { gov.slow += dtMs / 1000; gov.fast = 0; } else if (gov.ema < 14) { gov.fast += dtMs / 1000; gov.slow = 0; } else gov.slow = gov.fast = 0;
-  if (gov.slow > 2.5 && gov.step < DPR_STEPS.length - 1) { gov.step++; gov.slow = 0; gov.cool = 6; resize(); }
-  else if (gov.fast > 8 && gov.step > 0) { gov.step--; gov.fast = 0; gov.cool = 6; resize(); }
-}
+const gov = new QualityGovernor({ steps: DPR_STEPS.length, onChange: () => resize() });
+const govern = (dtMs) => gov.update(dtMs);
 
 function resize() {
   app.W = window.innerWidth; app.H = window.innerHeight;
-  app.dpr = Math.min(window.devicePixelRatio || 1, DPR_STEPS[gov.step]);
+  app.dpr = Math.min(window.devicePixelRatio || 1, DPR_STEPS[gov.level]);
   app.u = Math.max(0.55, Math.min(app.W, app.H) / 800);
   canvas.width = Math.round(app.W * app.dpr);
   canvas.height = Math.round(app.H * app.dpr);
@@ -77,6 +75,8 @@ app.begin = (from) => {
 function boot() {
   settings.load();
   app.settings = settings;
+  app.stickers = stickers.load();
+  app.playClock = new PlayClock();
   app.canvas = canvas; app.ctx = ctx;
   resize();
 
@@ -97,6 +97,8 @@ function boot() {
   app.scenes.register('boop', new BoopMode());
   app.scenes.register('basket', new BasketMode());
   app.scenes.register('monster', new MonsterMode());
+  app.scenes.register('breathe', new BreatheMode());
+  app.scenes.register('rest', new RestMode());
 
   parent = new ParentPanel({ exitUrl: document.body.dataset.exitUrl || '' });
   app.parent = parent;
@@ -125,7 +127,12 @@ function frame(now) {
   const inp = app.input;
   inp.update(dt, now);
   if (parent.isOpen) { inp.taps.length = 0; inp.events.length = 0; }
-  if (inp.has('home') && !['gate', 'hub'].includes(app.scenes.name)) app.scenes.go('hub');
+  if (inp.has('home') && !['gate', 'hub', 'rest'].includes(app.scenes.name)) app.scenes.go('hub');
+  // grown-up play-time limit: count active play, then wind down to the rest scene
+  if (app.started && !parent.isOpen && !document.hidden && !['gate', 'rest'].includes(app.scenes.name)) {
+    app.playClock.tick(dt);
+    if (app.playClock.over(settings.data.timeLimit) && !app.scenes.busy) app.scenes.go('rest');
+  }
 
   const cs = inp.cam.state;
   if (cs !== lastCamState) {
