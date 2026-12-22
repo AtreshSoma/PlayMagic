@@ -56,6 +56,7 @@ export class Vision {
     this.lastVideoTime = -1; this.lastTs = 0; this.lastRun = 0;
     this.cost = 10; this.toggle = 0;
     this.stream = null;
+    this.worker = null; this.busySince = 0;
   }
 
   /**
@@ -86,28 +87,66 @@ export class Vision {
     onStage('mirror');
 
     const src = await srcP;
+    onStage('models');
+    // Kid-tuned: slightly lower confidences so small hands are picked up quickly.
+    const tasks = {
+      hands: { baseOptions: { modelAssetPath: src.hand }, runningMode: 'VIDEO', numHands: 2,
+        minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 },
+      face: { baseOptions: { modelAssetPath: src.face }, runningMode: 'VIDEO', numFaces: 1,
+        outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
+        minFaceDetectionConfidence: 0.45, minFacePresenceConfidence: 0.45, minTrackingConfidence: 0.45 },
+    };
+    if (!await this.loadWorker(src, tasks)) await this.loadHere(src, tasks);
+    this.busySince = 0; this.lastVideoTime = -1; this.handStamp = 0;
+    this.ready = true;
+  }
+
+  /** Tracking off the main thread keeps drawing smooth. Resolves false where the browser cannot do it. */
+  loadWorker(src, tasks) {
+    if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return Promise.resolve(false);
+    return new Promise((res) => {
+      const w = new Worker(new URL('./vision.worker.js', import.meta.url));
+      const fail = () => { w.terminate(); res(false); };
+      w.onerror = (e) => { e.preventDefault?.(); fail(); };
+      w.onmessage = ({ data }) => {
+        if (data.type === 'fail') fail();
+        else if (data.type === 'ready') { this.worker = w; w.onmessage = (e) => this.receive(e.data); res(true); }
+      };
+      w.postMessage({ type: 'init', lib: src.lib, wasm: src.wasm, tasks });
+    });
+  }
+
+  async loadHere(src, tasks) {
     let mod;
     try { mod = await import(/* @vite-ignore */ src.lib); }
     catch { throw new VisionError('offline', 'The hand and face helpers could not be loaded (offline?).'); }
     const lib = mod.FilesetResolver ? mod : mod.default;
-    onStage('models');
-
     const fileset = await lib.FilesetResolver.forVisionTasks(src.wasm);
     const make = async (Task, opts) => {
-      try { return await Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); }
-      catch { return Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); }
+      const run = (delegate) => Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate } });
+      try { return await run('GPU'); } catch { return run('CPU'); }
     };
-    // Kid-tuned: slightly lower confidences so small hands are picked up quickly.
-    this.hands = await make(lib.HandLandmarker, {
-      baseOptions: { modelAssetPath: src.hand }, runningMode: 'VIDEO', numHands: 2,
-      minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    });
-    this.face = await make(lib.FaceLandmarker, {
-      baseOptions: { modelAssetPath: src.face }, runningMode: 'VIDEO', numFaces: 1,
-      outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
-      minFaceDetectionConfidence: 0.45, minFacePresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    });
-    this.ready = true;
+    this.hands = await make(lib.HandLandmarker, tasks.hands);
+    this.face = await make(lib.FaceLandmarker, tasks.face);
+  }
+
+  /** One frame in flight at a time: the worker always gets the newest picture. */
+  send(v, now) {
+    if (this.busySince && now - this.busySince < 4000) return;
+    this.busySince = now; this.lastVideoTime = v.currentTime;
+    createImageBitmap(v).then((bitmap) => {
+      if (this.ready && this.worker) this.worker.postMessage({ type: 'frame', bitmap, ts: now }, [bitmap]);
+      else { bitmap.close(); this.busySince = 0; }
+    }).catch(() => { this.busySince = 0; });
+  }
+  receive(r) {
+    if (r.type !== 'result') return;
+    this.busySince = 0;
+    if (!this.ready || r.ts <= this.handStamp) return;
+    if (r.error) { console.warn('[Wonderland] inference error', r.error); return; }
+    this.cost = r.cost;
+    this.handResult = r.hands; this.handStamp = r.ts;
+    if (r.face) { this.faceResult = r.face; this.faceStamp = r.ts; }
   }
 
   /**
@@ -119,6 +158,7 @@ export class Vision {
     if (!this.ready) return;
     const v = this.video;
     if (v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
+    if (this.worker) { this.send(v, now); return; }
     if (now - this.lastRun < Math.max(0, this.cost * 1.2 - 16)) return;
     this.lastRun = now;
     this.lastVideoTime = v.currentTime;
@@ -141,6 +181,7 @@ export class Vision {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.video) this.video.srcObject = null;
+    this.worker?.terminate(); this.worker = null;
     try { this.hands?.close(); this.face?.close(); } catch { /* ignore */ }
   }
 }

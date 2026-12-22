@@ -110,7 +110,7 @@ export class BeatGame extends GameBase {
       st.keyWas = kd;
     });
     for (const e of inp.events) {
-      if (e.type !== 'pinchStart') continue;
+      if (e.type !== 'pinchStart' && e.type !== 'extraTap') continue; // extraTap: a second finger
       PADS.forEach((_, i) => { const { x, y, r } = this.padPos(i); if (dist(e.x, e.y, x, y) < r * 1.3) out[i] = true; });
     }
     return out;

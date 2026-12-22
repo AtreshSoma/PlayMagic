@@ -12,6 +12,75 @@
   <!-- Loaded non-blocking so a slow font CDN never delays start-up (system fonts stand in meanwhile). -->
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Inter:wght@400;500;600;700&family=Great+Vibes&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/playmagic.css">
+  <!-- preload: node tests/site.test.mjs --fix -->
+  <link rel="modulepreload" href="js/audio/audio.js">
+  <link rel="modulepreload" href="js/audio/orchestra.js">
+  <link rel="modulepreload" href="js/core/app.js">
+  <link rel="modulepreload" href="js/core/store.js">
+  <link rel="modulepreload" href="js/core/themes.js">
+  <link rel="modulepreload" href="js/core/util.js">
+  <link rel="modulepreload" href="js/fx/effects.js">
+  <link rel="modulepreload" href="js/fx/feedback.js">
+  <link rel="modulepreload" href="js/fx/gesturefx.js">
+  <link rel="modulepreload" href="js/fx/mirror.js">
+  <link rel="modulepreload" href="js/fx/particles.js">
+  <link rel="modulepreload" href="js/fx/world.js">
+  <link rel="modulepreload" href="js/games/art.js">
+  <link rel="modulepreload" href="js/games/base.js">
+  <link rel="modulepreload" href="js/games/beat.js">
+  <link rel="modulepreload" href="js/games/catalog.js">
+  <link rel="modulepreload" href="js/games/delivery.js">
+  <link rel="modulepreload" href="js/games/gesturegate.js">
+  <link rel="modulepreload" href="js/games/keeper.js">
+  <link rel="modulepreload" href="js/games/kingdom.js">
+  <link rel="modulepreload" href="js/games/lightmirror.js">
+  <link rel="modulepreload" href="js/games/lumo.js">
+  <link rel="modulepreload" href="js/games/orchestra.js">
+  <link rel="modulepreload" href="js/games/pegs.js">
+  <link rel="modulepreload" href="js/games/rails.js">
+  <link rel="modulepreload" href="js/games/rally.js">
+  <link rel="modulepreload" href="js/games/registry.js">
+  <link rel="modulepreload" href="js/games/runner.js">
+  <link rel="modulepreload" href="js/games/sculptor.js">
+  <link rel="modulepreload" href="js/games/slice.js">
+  <link rel="modulepreload" href="js/games/starcatcher.js">
+  <link rel="modulepreload" href="js/games/weaver.js">
+  <link rel="modulepreload" href="js/input/body.js">
+  <link rel="modulepreload" href="js/input/face.js">
+  <link rel="modulepreload" href="js/input/fallback.js">
+  <link rel="modulepreload" href="js/input/gaze.js">
+  <link rel="modulepreload" href="js/input/gestures.js">
+  <link rel="modulepreload" href="js/input/handfilter.js">
+  <link rel="modulepreload" href="js/input/hands.js">
+  <link rel="modulepreload" href="js/input/input.js">
+  <link rel="modulepreload" href="js/input/mapper.js">
+  <link rel="modulepreload" href="js/input/mood.js">
+  <link rel="modulepreload" href="js/input/runes.js">
+  <link rel="modulepreload" href="js/input/vision.js">
+  <link rel="modulepreload" href="js/scenes/calibration.js">
+  <link rel="modulepreload" href="js/scenes/hub.js">
+  <link rel="modulepreload" href="js/scenes/initiation.js">
+  <link rel="modulepreload" href="js/scenes/intro.js">
+  <link rel="modulepreload" href="js/scenes/manager.js">
+  <link rel="modulepreload" href="js/ui/back.js">
+  <link rel="modulepreload" href="js/ui/chrome.js">
+  <link rel="modulepreload" href="js/ui/discovery.js">
+  <link rel="modulepreload" href="js/ui/draw.js">
+  <link rel="modulepreload" href="js/ui/grimoire.js">
+  <link rel="modulepreload" href="js/ui/hall.js">
+  <link rel="modulepreload" href="js/ui/help.js">
+  <link rel="modulepreload" href="js/ui/hud.js">
+  <link rel="modulepreload" href="js/ui/icons.js">
+  <link rel="modulepreload" href="js/ui/keyart.js">
+  <link rel="modulepreload" href="js/ui/pause.js">
+  <link rel="modulepreload" href="js/ui/pill.js">
+  <link rel="modulepreload" href="js/ui/reticle.js">
+  <link rel="modulepreload" href="js/ui/settings.js">
+  <link rel="modulepreload" href="js/ui/signifiers.js">
+  <link rel="modulepreload" href="js/ui/snapshot.js">
+  <link rel="modulepreload" href="js/ui/touchpad.js">
+  <link rel="modulepreload" href="js/ui/ui.js">
+  <!-- /preload -->
 </head>
 <body>
   <!-- Hidden camera source. Frames are drawn (mirrored) onto #mirror and fed to MediaPipe. -->

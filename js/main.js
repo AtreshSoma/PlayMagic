@@ -82,6 +82,7 @@ const actions = {
     actions.camBusy = true;
     const vision = actions.visionCache || new Vision($('cam'));
     actions.visionCache = vision;
+    vision.onLost = () => actions.cameraLost();
     try {
       await vision.start(onStatus);
       app.vision = vision; app.mode = 'camera'; app.mirror.active = true;
@@ -97,6 +98,14 @@ const actions = {
     }
   },
   syncUi() { hub?.syncUi(); },
+  /** The camera was unplugged or taken by another app: stop politely and keep the round safe. */
+  cameraLost() {
+    app.vision?.stop(); app.vision = null;
+    app.mode = 'fallback'; app.mirror.active = false; actions.syncUi();
+    const sc = app.scenes.current;
+    if (sc?.isGame && sc.state === 'play' && !app.overlays.active) app.overlays.open('pause');
+    app.hud.toast('The camera stopped. You can turn it on again, or play with mouse, keys or touch.', '', 6000);
+  },
   /** Camera button: camera off → everything keeps working with mouse, keys and touch. */
   async toggleCamera() {
     if (app.mode === 'camera') {
@@ -172,13 +181,14 @@ const actions = {
 // ------------------------------------------------------------------ adaptive quality
 // Three levels trade sharpness and particle density for frame rate. In 'auto'
 // the governor watches a smoothed frame time: sustained >21 ms steps down,
-// sustained <14 ms steps back up (with a cool-down so it never oscillates).
+// a steady stretch steps back up. If the higher level then proves too slow, the
+// next try waits longer, so it never see-saws.
 const QUALITY = [
   { name: 'High', dpr: 1.75, tap: 1, fx: 1 },
   { name: 'Balanced', dpr: 1.4, tap: 0.75, fx: 0.72 },
   { name: 'Battery saver', dpr: 1.1, tap: 0.55, fx: 0.5 },
 ];
-const governor = { level: 0, ema: 16.7, slowT: 0, fastT: 0, coolT: 0 };
+const governor = { level: 0, ema: 16.7, slowT: 0, fastT: 0, coolT: 0, wait: 8, upAt: -99 };
 function applyQuality(level, announce = false) {
   governor.level = level;
   const q = QUALITY[level];
@@ -192,9 +202,11 @@ function govern(dtMs) {
   governor.ema += (Math.min(dtMs, 60) - governor.ema) * 0.05;
   governor.coolT = Math.max(0, governor.coolT - dtMs / 1000);
   if (governor.coolT > 0 || document.hidden) return;
-  if (governor.ema > 21) { governor.slowT += dtMs / 1000; governor.fastT = 0; } else if (governor.ema < 14) { governor.fastT += dtMs / 1000; governor.slowT = 0; } else { governor.slowT = governor.fastT = 0; }
-  if (governor.slowT > 2.5 && governor.level < QUALITY.length - 1) { applyQuality(governor.level + 1); governor.slowT = 0; governor.coolT = 6; }
-  else if (governor.fastT > 8 && governor.level > 0) { applyQuality(governor.level - 1); governor.fastT = 0; governor.coolT = 6; }
+  if (governor.ema > 21) { governor.slowT += dtMs / 1000; governor.fastT = 0; } else if (governor.ema < 17.6) { governor.fastT += dtMs / 1000; governor.slowT = 0; } else { governor.slowT = governor.fastT = 0; }
+  if (governor.slowT > 2.5 && governor.level < QUALITY.length - 1) {
+    governor.wait = app.t - governor.upAt < 20 ? Math.min(120, governor.wait * 3) : 8;
+    applyQuality(governor.level + 1); governor.slowT = 0; governor.coolT = 6;
+  } else if (governor.fastT > governor.wait && governor.level > 0) { governor.upAt = app.t; applyQuality(governor.level - 1); governor.fastT = 0; governor.coolT = 6; }
 }
 app.setQuality = (mode) => {
   store.setting('quality', mode);
@@ -266,6 +278,8 @@ function boot() {
   app.scenes.go('intro', {}, { instant: true });
   last = performance.now();
   requestAnimationFrame(frame);
+  // While the start screen is up: get the slow parts of Home and sound out of the way.
+  setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { app.audio.warm(); hub.prepare(); }), 900);
 }
 
 /** A light snowfall over the Christmas Home page. */
@@ -281,6 +295,17 @@ function topShade(g, W) {
   const s = g.createLinearGradient(0, 0, 0, 120);
   s.addColorStop(0, 'rgba(12,18,60,.5)'); s.addColorStop(0.55, 'rgba(12,18,60,.32)'); s.addColorStop(1, 'rgba(12,18,60,0)');
   g.fillStyle = s; g.fillRect(-20, -20, W + 40, 140);
+}
+
+/** Nobody in the picture and nothing pressed for a while: pause, so walking away never costs a life. */
+let awayT = 0;
+function pauseWhenAway(dt) {
+  const sc = app.scenes.current, inp = app.input, fb = inp.fb;
+  const playing = app.mode === 'camera' && sc?.isGame && sc.state === 'play' && !app.overlays.active;
+  const here = inp.cameraHandsPresent || inp.face.present || app.t - Math.max(fb.lastMove, fb.lastKey) < 6;
+  awayT = playing && !here ? awayT + dt : 0;
+  if (awayT < 6) return;
+  awayT = 0; app.overlays.open('pause'); app.hud.toast('Paused. Step back into the picture when you are ready.', '', 5000);
 }
 
 // ------------------------------------------------------------------ loop
@@ -301,6 +326,7 @@ function frame(now) {
   app.audio.update(dt);
   feedback.update(dt);
   gestureFx.update(dt);
+  pauseWhenAway(dt);
   app.overlays.update(dt);
   app.scenes.update(dt);
   app.particles.update(dt * app.timeScale);

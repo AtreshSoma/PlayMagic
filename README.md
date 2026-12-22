@@ -54,7 +54,7 @@ Scored games give up to three stars. **Trophies** shows them all and can save a 
 | Pause | Pinch and hold the pause button | Click it, or Esc | Tap it |
 | Play again | Thumbs up | Enter | Tap Play again |
 
-On phones and tablets, Sky Kingdom, Nebula Rally and Comet Keeper show on-screen buttons. Each finger is tracked by itself, so you can hold an arrow and tap jump.
+On phones and tablets, Sky Kingdom, Nebula Rally and Comet Keeper show on-screen buttons. Each finger is tracked by itself, so you can hold an arrow and tap jump, hit two Beat Bloom pads at once, or use two gloves in Comet Keeper.
 
 There are also nineteen moves to find, such as a peace sign or a held fist. **Moves** lists them with their keyboard keys. Shortcuts outside a game: **G** Moves, **L** Trophies, **R** Settings, **?** How to play, **M** sound, **K** Wonderland. If winks come out the wrong way round, change **Settings → Winks**.
 
@@ -63,11 +63,12 @@ There are also nineteen moves to find, such as a peace sign or a held fist. **Mo
 - **Steady when still, quick when moving.** Hand positions go through a One Euro filter with a small, braking-aware prediction (`js/input/handfilter.js`).
 - **Forgiving pinches.** The target stays selected while the fingers close, and tapping is judged on the palm, which hardly moves during a pinch.
 - **Direct dragging.** The Home gallery follows the hand or pointer exactly, resists at the ends, and turns the page if you drag far enough or flick fast enough.
+- **Smooth on slower computers.** Tracking runs in a background worker, so a slow camera frame never holds up the game.
 - **No accidents.** During play, Home and Pause need a half-second pinch from a camera hand, and a press on them never reaches the game.
 
 ## Accessibility
 
-Home, panels and the pause menu work from the keyboard and have labels for screen readers. The games themselves are drawn on a canvas and are not readable by a screen reader. PlayMagic respects the system settings for reduced motion, reduced transparency and higher contrast. Games pause when the tab is hidden.
+Home, panels and the pause menu work from the keyboard and have labels for screen readers. The games themselves are drawn on a canvas and are not readable by a screen reader. PlayMagic respects the system settings for reduced motion, reduced transparency and higher contrast. Games pause when the tab is hidden, when the camera is unplugged, or when nobody has been in the picture for a few seconds.
 
 ## Code map
 
@@ -76,19 +77,19 @@ index.html            page shell: #world, #mirror, #fx and #pointer canvases, pl
 css/playmagic.css     themes and all interface styles
 js/main.js            start-up, actions, frame loop
 js/core/              shared app object, themes, saved data, helpers
-js/input/             camera tracking: hands, handfilter, face, body, gestures, drawn shapes, gaze;
+js/input/             camera tracking (vision.js, in a worker when the browser allows): hands, handfilter, face, body, gestures, drawn shapes, gaze;
                       fallback.js (mouse, keys, touch); input.js merges everything
 js/fx/                world.js (painted scenery for every place and theme), particles, effects, camera mirror
 js/ui/                gesture targets, panels, pause, game bar, touchpad, hints, hand cursor, covers (keyart.js)
 js/scenes/            start screen, tutorial, Home, eye tune-up, scene and panel managers
 js/games/             catalog.js (names, hints, star goals), registry.js (classes), base.js, one file per game
 js/audio/             all sound is made live with Web Audio
-tests/                gesture tests
+tests/                gesture and site checks
 ```
 
 **Adding a game:** extend `GameBase` in `js/games/`, describe it in `catalog.js`, and register the class in `registry.js`. Home, the pause menu, results and Trophies pick it up. Give it a cover in `js/ui/keyart.js`, and a `pad` if fingers need buttons.
 
-**Tests:** `node tests/gestures.test.mjs` drives the hand tracker with a synthetic, noisy hand and checks steadiness, lag, pinches and swipes.
+**Tests:** `node tests/gestures.test.mjs` drives the hand tracker with a synthetic, noisy hand and checks steadiness, lag, pinches and swipes. `node tests/site.test.mjs` checks that every import exists and nothing is unused; run it with `--fix` after adding or removing a file, to refresh the preload list in `index.html`.
 
 In the browser console, `window.playmagic` is the live app object.
 

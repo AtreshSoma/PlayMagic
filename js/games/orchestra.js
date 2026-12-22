@@ -258,6 +258,6 @@ export class OrchestraGame extends GameBase {
   drawHud(ctx) {
     const W = app.W;
     glowText(ctx, CHORDS[this.chord].name, W / 2, HUD_Y + 8, { size: 40, weight: 900, blur: 0 });
-    glowText(ctx, `${this.notes} notes${this.beat.on ? '   ·   beat on' : ''}`, W / 2, HUD_Y + 40, { size: 16, font: 'Inter', weight: 700, blur: 0 });
+    glowText(ctx, `${this.notes} ${this.notes === 1 ? 'note' : 'notes'}${this.beat.on ? '   ·   beat on' : ''}`, W / 2, HUD_Y + 40, { size: 16, font: 'Inter', weight: 700, blur: 0 });
   }
 }

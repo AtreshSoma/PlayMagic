@@ -198,7 +198,7 @@ export class LightMirrorGame extends GameBase {
     if (this.prisms.every((p) => p.dead)) {
       this.cleared++; this.level++;
       this.time = Math.min(this.duration, this.time + 6);
-      app.fx.text(W / 2, H * 0.3, `Layout ${this.level + 1}`, { color: this.accent, size: 26, dur: 1.2 });
+      app.fx.text(W / 2, H * 0.3, `Puzzle ${this.level + 1}`, { color: this.accent, size: 26, dur: 1.2 });
       app.fx.text(W / 2, H * 0.3 + 30, '+6 s', { color: '#ffffff', size: 14, font: 'Inter', dur: 1.2 });
       app.audio.victory();
       this.trans = 0.9;

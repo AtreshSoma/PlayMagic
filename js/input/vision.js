@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // MediaPipe Tasks Vision wrapper: camera stream + Face Landmarker (with
-// blendshapes) + Hand Landmarker. Inference is throttled to new video frames
-// and adapts to its own cost so rendering stays at 60 FPS.
+// blendshapes) + Hand Landmarker. Tracking runs in a worker (vision.worker.js)
+// so it never holds up drawing; browsers that cannot do that get the same
+// models on the main thread, throttled to leave room for rendering.
 // ---------------------------------------------------------------------------
 import { mapper } from './mapper.js';
 
@@ -26,15 +27,30 @@ function describeCameraError(err) {
   return new VisionError('unknown', `The camera could not start (${name || err}). You can still play with mouse, keys or touch.`);
 }
 
+const OPTIONS = {
+  hands: {
+    baseOptions: { modelAssetPath: HAND_MODEL }, runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+  },
+  face: {
+    baseOptions: { modelAssetPath: FACE_MODEL }, runningMode: 'VIDEO', numFaces: 1,
+    outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
+    minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+  },
+};
+const STATUS = { hands: 'Learning to see your hands…', face: 'Learning to see your smile…' };
+
 export class Vision {
   constructor(video) {
     this.video = video;
-    this.face = null; this.hands = null;
+    this.face = null; this.hands = null;   // main-thread trackers (fallback only)
+    this.worker = null; this.busySince = 0;
     this.ready = false;
     this.faceResult = null; this.handResult = null;
     this.faceStamp = 0; this.handStamp = 0;
     this.lastVideoTime = -1; this.lastTs = 0;
     this.cost = 8; this.frameToggle = 0;
+    this.onLost = null;                    // called if the camera is unplugged or taken away mid-game
   }
 
   async start(onStatus = () => {}) {
@@ -42,60 +58,105 @@ export class Vision {
       throw new VisionError('insecure', 'The camera only works over https:// or http://localhost. You can still play with mouse, keys or touch.');
 
     onStatus('If your browser asks, allow the camera.');
+    let live = false, latest = '';
+    const say = (s) => { latest = s; if (live) onStatus(s); }; // model progress waits until the permission question is answered
     const streamP = navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
       audio: false,
     }).catch((e) => { throw describeCameraError(e); });
+    // The models load while the permission question is on screen, and survive a camera off/on toggle.
+    const modelP = this.load(say); modelP.catch(() => {});
 
-    // Models survive a camera off/on toggle, so turning it back on is quick.
-    const libP = this.hands && this.face ? Promise.resolve(null) : import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`).catch(() => {
-      throw new VisionError('offline', 'Hand tracking could not be downloaded (are you offline?). You can still play with mouse, keys or touch.');
-    });
-
-    const [stream, mod] = await Promise.all([streamP, libP]);
-    this.video.srcObject = stream;
-    await this.video.play().catch(() => {});
-    await new Promise((res) => {
-      if (this.video.readyState >= 2) return res();
-      this.video.onloadeddata = () => res();
-      setTimeout(res, 3000);
-    });
-    mapper.setVideo(this.video.videoWidth, this.video.videoHeight);
+    const stream = await streamP;
+    live = true; if (latest) onStatus(latest);
     this.stream = stream;
-    if (this.hands && this.face) { this.lastVideoTime = -1; this.ready = true; onStatus('Ready!'); return; }
-    const lib = mod.FilesetResolver ? mod : mod.default;
-
-    onStatus('Learning to see your hands…');
-    const fileset = await lib.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
-    const make = async (Task, opts) => {
-      try { return await Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); }
-      catch { return Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); }
-    };
-    this.hands = await make(lib.HandLandmarker, {
-      baseOptions: { modelAssetPath: HAND_MODEL }, runningMode: 'VIDEO', numHands: 2,
-      minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-    onStatus('Learning to see your smile…');
-    this.face = await make(lib.FaceLandmarker, {
-      baseOptions: { modelAssetPath: FACE_MODEL }, runningMode: 'VIDEO', numFaces: 1,
-      outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
-      minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-    this.stream = stream;
+    const track = stream.getVideoTracks()[0];
+    try {
+      this.video.srcObject = stream;
+      await this.video.play().catch(() => {});
+      await new Promise((res) => {
+        if (this.video.readyState >= 2) return res();
+        this.video.onloadeddata = () => res();
+        setTimeout(res, 3000);
+      });
+      mapper.setVideo(this.video.videoWidth, this.video.videoHeight);
+      await modelP;
+    } catch (e) { this.stop(); throw e; }
+    if (track.readyState === 'ended') { this.stop(); throw describeCameraError({ name: 'NotReadableError' }); }
+    track.addEventListener('ended', () => { if (this.stream === stream && this.ready) this.onLost?.(); }); // not fired by our own stop()
+    this.lastVideoTime = -1; this.busySince = 0; this.handResult = this.faceResult = null;
     this.ready = true;
     onStatus('Ready!');
   }
 
-  /**
-   * Called every animation frame. Runs inference only when the camera has a
-   * new frame. Hands run on every new frame; the face runs every frame too
-   * unless the combined cost is high, in which case it alternates.
-   */
+  // ------------------------------------------------------------------ models
+  async load(say) {
+    if (this.worker || (this.hands && this.face)) return;
+    if (typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
+      try { this.worker = await this.loadWorker(say); return; }
+      catch (e) { console.info('[PlayMagic] tracking runs on the main thread:', e.message); }
+    }
+    await this.loadHere(say);
+  }
+
+  loadWorker(say) {
+    return new Promise((res, rej) => {
+      const w = new Worker(new URL('./vision.worker.js', import.meta.url));
+      const fail = (m) => { w.terminate(); rej(new Error(m || 'worker failed')); };
+      w.onerror = (e) => { e.preventDefault?.(); fail(e.message); };
+      w.onmessage = ({ data }) => {
+        if (data.type === 'status') say(STATUS[data.key]);
+        else if (data.type === 'fail') fail(data.message);
+        else if (data.type === 'ready') { w.onmessage = (e) => this.receive(e.data); w.onerror = () => { w.terminate(); this.worker = null; if (this.ready) this.onLost?.(); }; res(w); }
+      };
+      w.postMessage({ type: 'init', lib: `${CDN}/vision_bundle.mjs`, wasm: `${CDN}/wasm`, tasks: OPTIONS });
+    });
+  }
+
+  async loadHere(say) {
+    const mod = await import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`).catch(() => {
+      throw new VisionError('offline', 'Hand tracking could not be downloaded (are you offline?). You can still play with mouse, keys or touch.');
+    });
+    const lib = mod.FilesetResolver ? mod : mod.default;
+    const fileset = await lib.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+    const make = async (Task, opts) => {
+      const run = (delegate) => Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate } });
+      try { return await run('GPU'); } catch { return run('CPU'); }
+    };
+    say(STATUS.hands); this.hands = await make(lib.HandLandmarker, OPTIONS.hands);
+    say(STATUS.face); this.face = await make(lib.FaceLandmarker, OPTIONS.face);
+  }
+
+  // ------------------------------------------------------------------ frames
+  /** Called every animation frame; only new camera frames are tracked. */
   tick(now) {
     if (!this.ready) return;
     const v = this.video;
     if (v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
-    // On slow devices, leave room for render frames between inferences.
+    if (this.worker) this.send(v, now); else this.runHere(v, now);
+  }
+
+  /** One frame is in flight at a time, so the worker always sees the newest picture, never a queue of old ones. */
+  send(v, now) {
+    if (this.busySince && now - this.busySince < 4000) return;
+    this.busySince = now; this.lastVideoTime = v.currentTime;
+    createImageBitmap(v).then((bitmap) => {
+      if (this.ready && this.worker) this.worker.postMessage({ type: 'frame', bitmap, ts: now }, [bitmap]);
+      else { bitmap.close(); this.busySince = 0; }
+    }).catch(() => { this.busySince = 0; });
+  }
+  receive(r) {
+    if (r.type !== 'result') return;
+    this.busySince = 0;
+    if (!this.ready || r.ts <= this.handStamp) return; // a late frame from before the camera was switched off
+    if (r.error) { console.warn('[PlayMagic] inference error', r.error); return; }
+    this.cost = r.cost; this.latency = performance.now() - r.ts;
+    this.handResult = r.hands; this.handStamp = r.ts;
+    if (r.face) { this.faceResult = r.face; this.faceStamp = r.ts; }
+  }
+
+  runHere(v, now) {
+    // Leave room for render frames between inferences on slow devices.
     if (now - (this.lastRun || 0) < Math.max(0, this.cost * 1.25 - 16)) return;
     this.lastRun = now;
     this.lastVideoTime = v.currentTime;
@@ -119,5 +180,6 @@ export class Vision {
   stop() {
     this.ready = false;
     this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null; this.video.srcObject = null;
   }
 }

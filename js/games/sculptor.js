@@ -279,7 +279,7 @@ export class SculptorGame extends GameBase {
   drawHud(ctx) {
     const W = app.W;
     glowText(ctx, `${this.orbits}`, W / 2, HUD_Y + 8, { size: 40, weight: 900, blur: 0 });
-    glowText(ctx, `${this.orbits === 1 ? 'orbit' : 'orbits'}   ·   ${this.bodies.length} planets${this.frozen ? '   ·   frozen' : ''}`, W / 2, HUD_Y + 40, { size: 16, font: 'Inter', weight: 700, blur: 0 });
+    glowText(ctx, `${this.orbits === 1 ? 'orbit' : 'orbits'}   ·   ${this.bodies.length} ${this.bodies.length === 1 ? 'planet' : 'planets'}${this.frozen ? '   ·   frozen' : ''}`, W / 2, HUD_Y + 40, { size: 16, font: 'Inter', weight: 700, blur: 0 });
   }
 }
 

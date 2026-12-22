@@ -47,21 +47,31 @@ export class AudioEngine {
     return mtof(this.degreeToMidi(Math.round((1 - clamp(y01)) * (n - 1)), octave));
   }
 
+  /** Opens the sound device and works out the reverb and noise ahead of time (start screen, when idle), so the first tap does not stutter. */
+  warm() {
+    if (this.raw) return;
+    try { const AC = window.AudioContext || window.webkitAudioContext; this.early = AC && new AC(); } catch { /* made on the first tap instead */ }
+    const noise = (sec, shape) => { const n = Math.round(48000 * sec), d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (shape ? Math.pow(1 - i / n, shape) : 1); return d; };
+    this.raw = { noise: noise(2), left: noise(3.6, 2.4), right: noise(3.6, 2.4) };
+  }
+
   /** Must be called from a user gesture (browser autoplay policy). */
   init() {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    const ctx = (this.ctx = new AC());
+    this.warm();
+    const ctx = (this.ctx = this.early || new AC()); // opening the sound device is slow, so the start screen already did it
+    ctx.resume?.();
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.25;
     this.master.connect(comp).connect(ctx.destination);
 
-    this.noise = this._noiseBuffer();
+    this.noise = this._buffer(this.raw.noise);
     this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this._impulse(3.6, 2.4);
+    setTimeout(() => { this.reverb.buffer = this._buffer(this.raw.left, this.raw.right); }, 1300); // costly to set up: wait until Home has opened
     const revOut = ctx.createGain(); revOut.gain.value = 0.6;
     this.reverb.connect(revOut).connect(this.master);
 
@@ -84,19 +94,9 @@ export class AudioEngine {
     });
   }
 
-  _noiseBuffer() {
-    const ctx = this.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    return buf;
-  }
-  _impulse(sec, decay) {
-    const ctx = this.ctx, rate = ctx.sampleRate, len = Math.floor(rate * sec);
-    const buf = ctx.createBuffer(2, len, rate);
-    for (let c = 0; c < 2; c++) {
-      const d = buf.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
-    }
+  _buffer(...channels) {
+    const buf = this.ctx.createBuffer(channels.length, channels[0].length, this.ctx.sampleRate);
+    channels.forEach((d, c) => buf.copyToChannel(d, c));
     return buf;
   }
 

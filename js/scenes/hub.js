@@ -95,8 +95,9 @@ export class HubScene {
   syncTheme() { if (!this.built) return; this.painted = ''; this.buildGallery(); this.refresh(); this.dirty = true; }
 
   // ------------------------------------------------------------------ state
+  prepare() { if (!this.built) { this.build(); this.buildGallery(); } }
   enter() {
-    if (!this.built) { this.build(); this.buildGallery(); }
+    this.prepare();
     this.t = 0; app.zoom = 1; app.hud.hint(''); this.el.inert = false;
     this.applyFilter(this.filter); this.refresh(); this.dirty = true;
     this.dwellEl = null; this.dwellT = 0; this.lock = true; this.fling = 0; this.drag0 = null; this.autoT = 0;
@@ -160,9 +161,9 @@ export class HubScene {
   /** Covers are painted a few per frame after a theme or size change, then only the live ones redraw. */
   paint() {
     const key = `${app.themeKey}|${app.W}|${app.dpr}`;
-    if (key !== this.painted) { this.painted = key; this.queue = [...this.slides, ...this.tiles, { cv: this.el.querySelector('.kids-banner canvas'), id: 'wonderland' }]; this.dirty = true; }
+    if (key !== this.painted) { this.painted = key; this.sorted = false; this.queue = [...this.slides, ...this.tiles, { cv: this.el.querySelector('.kids-banner canvas'), id: 'wonderland' }]; this.dirty = true; }
     const vis = (o) => { const r = o.cv.getBoundingClientRect(); return r.bottom > -200 && r.top < app.H + 200; };
-    if (this.queue.length) { this.queue.sort((a, b) => vis(b) - vis(a)); const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < 9) { const o = this.queue.shift(), s = this.size(o.cv); if (!s) { if (o.g && o.el.hidden) { (this.later ||= []).push(o); } continue; } o.s = s; o.bg = coverBg(s[0], s[1], s[2], coverPlace(o.id || o.g.id)); this.cover(o, o.t0 = 1.2); } }
+    if (this.queue.length) { if (this.dirty || !this.sorted) { this.sorted = true; const near = new Map(this.queue.map((o) => [o, vis(o)])); this.queue.sort((a, b) => near.get(b) - near.get(a)); } const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < 6) { const o = this.queue.shift(), s = this.size(o.cv); if (!s) { if (o.g && o.el.hidden) { (this.later ||= []).push(o); } continue; } o.s = s; o.bg = coverBg(s[0], s[1], s[2], coverPlace(o.id || o.g.id)); this.cover(o, o.t0 = 1.2); } }
     if (this.later?.length) { const show = this.later.filter((o) => !o.el.hidden); if (show.length) { this.later = this.later.filter((o) => o.el.hidden); this.queue.push(...show); } }
     if (calm.matches) return;
     const live = this.slides[this.slide]; if (live.bg && vis(live)) this.cover(live, app.t);

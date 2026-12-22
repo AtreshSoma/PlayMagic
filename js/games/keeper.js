@@ -63,6 +63,7 @@ export class KeeperGame extends GameBase {
     const inp = app.input, out = [];
     for (const h of inp.hands) if (h.present) out.push({ x: h.palmX, y: h.palmY });
     if (inp.mouseHand.present && (app.mode !== 'camera' || !out.length)) out.push({ x: inp.mouseHand.x, y: inp.mouseHand.y });
+    if (app.mode !== 'camera') for (const [id, f] of inp.fb.fingers) if (id !== inp.fb.mainId) out.push(f); // one glove per finger
     return out;
   }
 
