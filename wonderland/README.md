@@ -1,6 +1,6 @@
 # Wonderland Portal
 
-A storybook world for children, played with hands, faces, blinks and nods. It is a self-contained route at `/wonderland/`, and AETHERIA links to it through a glowing **Kids Realm** gateway.
+A storybook world for children, played with hands, faces, blinks and nods. It is a self-contained route at `/wonderland/`, and PlayMagic links to it from the **Wonderland** banner on Home.
 
 It is plain HTML, CSS and ES modules, with no build step and no dependencies to install. Hand and face tracking use MediaPipe's Hand Landmarker and Face Landmarker. Both run inside the browser tab, and camera images are never recorded, stored or uploaded. Every control also works with touch or a mouse.
 
@@ -11,7 +11,9 @@ cd PlayMagic
 python3 -m http.server 8000
 ```
 
-Then open **http://localhost:8000/wonderland/**. You can also open AETHERIA at http://localhost:8000 and choose **Kids Realm** in the dock, or press **K**.
+Then open **http://localhost:8000/wonderland/**. You can also open PlayMagic at http://localhost:8000 and choose **Wonderland** on Home, or press **K**.
+
+Wonderland dresses up for Christmas (snow, trees, frosted hills) when the Christmas theme is chosen on PlayMagic, or in December if no theme has been chosen.
 
 - Browsers only allow the camera on `https://` or `http://localhost`, and ES modules don't load from `file://`.
 - Browsers need one real tap or click before they play sound or turn on the camera, so the first screen is one giant glowing portal: tap anywhere.
@@ -36,7 +38,7 @@ This puts about 30 MB in `wonderland/vendor/mediapipe/`, and the portal then use
 - **Touch / mouse:** tap a world to open it (hovering the mouse previews it).
 - **Keyboard:** Tab to the world list, arrows preview, Enter opens.
 
-The header shows the camera status and a **← AETHERIA** button that returns to the main portal (mouse, touch or keyboard only, so a child's resting hand can never leave by accident). A quiet "Created by Atresh Somayajula" credit sits bottom-left.
+The header shows the camera status and a **← PlayMagic** button that returns to the main portal (mouse, touch or keyboard only, so a child's resting hand can never leave by accident). A quiet "Created by Atresh Somayajula" credit sits bottom-left.
 
 When the child comes back Home, a hand that is still resting on a world has to move before any ring can fill, so nothing reopens by accident.
 
@@ -82,7 +84,7 @@ Only these four settings are saved, in `localStorage` on this device.
 **As a separate route (simplest).** Copy the `wonderland/` folder into your static or public directory, for example `public/wonderland/` in Vite, Next.js or CRA, and link to `/wonderland/`. The portal uses only relative URLs, so it works under any path.
 
 - Set `<body data-exit-url="…">` in `wonderland/index.html` to your app's route (same origin). Remove the attribute to hide the "Leave the portal" link.
-- Before navigating to the portal, stop any camera stream your app holds. Some browsers won't hand the camera to a second user. AETHERIA's `enterKidsRealm()` in `js/main.js` shows how.
+- Before navigating to the portal, stop any camera stream your app holds. Some browsers won't hand the camera to a second user. PlayMagic's `enterKidsRealm()` in `js/main.js` shows how.
 
 **Drop-in gateway button.** `kids-realm-gateway.js` is a framework-free web component: a glowing rainbow orb that is a real link, so keyboard, screen readers and middle-click all work.
 

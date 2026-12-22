@@ -23,6 +23,10 @@ export const SCALES = {
 const PROGRESSION = [[0, 2, 4, 7], [1, 3, 5, 8], [0, 2, 5, 9], [2, 4, 6, 9], [0, 3, 4, 7]];
 const EXHALE_FILTER = { stardust: 2600, embers: 900, 'auroral mist': 520, 'prism shards': 1600 };
 
+// [midi note (0 = rest), beats]
+const JINGLE = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4], [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
+  [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4], [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [79, 1], [79, 1], [77, 1], [74, 1], [72, 4], [0, 8]];
+
 export class AudioEngine {
   constructor() {
     this.ctx = null; this.ready = false;
@@ -396,8 +400,33 @@ export class AudioEngine {
     this.muted = m;
     if (this.ready) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.now, 0.08);
   }
+  /** Christmas: a quiet music box plays "Jingle Bells" (J. Pierpont, 1857, public domain) with sleigh bells at Home. */
+  setSeason(key) { this.season = key; }
+  _jingle(dt) {
+    const want = this.season === 'xmas' && !this.muted && document.body.dataset.scene === 'hub';
+    if (want !== this.jOn) { this.jOn = want; if (want || document.body.dataset.scene === 'intro') this.duckPad(want ? 0.25 : 1); else if (!['beat', 'orchestra'].includes(document.body.dataset.scene)) this.duckPad(1); }
+    if (!want) { this.jT = -0.8; this.jI = 0; return; }
+    this.jT = (this.jT ?? -0.8) + dt;
+    const beat = 0.34;
+    while (this.jT >= 0) {
+      const [m, len] = JINGLE[this.jI];
+      if (m) this._box(mtof(m), len * beat);
+      this._sleigh(0.05);
+      this.jT -= len * beat; this.jI = (this.jI + 1) % JINGLE.length;
+    }
+  }
+  _box(f, dur) {
+    const c = this.ctx, t = this.now + 0.02;
+    for (const [k, v] of [[1, 0.075], [2, 0.03], [4.02, 0.012]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5 + dur); o.connect(g); g.connect(this.sfxBus); g.connect(this.reverb); o.start(t); o.stop(t + 0.6 + dur); }
+  }
+  _sleigh(v) {
+    const c = this.ctx, t = this.now + 0.02, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 8200; f.Q.value = 5; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    s.connect(f).connect(g).connect(this.sfxBus); s.start(t, Math.random()); s.stop(t + 0.13);
+  }
   update(dt) {
     if (!this.ready) return;
+    if (this.season) this._jingle(dt);
     this.chordT += dt;
     if (this.chordT > 9) this._nextChord();
   }

@@ -28,14 +28,14 @@ const POSE_KEYS = { KeyF: 'fist', KeyP: 'peace', KeyT: 'thumbsUp', KeyH: 'open',
 
 /** Human label + icon for the status pill, by gesture key. */
 export const GESTURE_INFO = {
-  pinch: ['Pinch', 'pinch'], fist: ['Fist', 'fist'], gravity: ['Gravity Well', 'fist'],
-  peace: ['Peace', 'peace'], thumbsUp: ['Thumbs Up', 'thumbsUp'], open: ['Open Palm', 'palm'],
-  point: ['Point', 'point'], frame: ['Two-Hand Frame', 'twoPalms'],
-  winkL: ['Left Wink', 'winkL'], winkR: ['Right Wink', 'winkR'], blink: ['Blink', 'blink'],
-  doubleBlink: ['Double Blink', 'doubleBlink'], smile: ['Smile', 'smile'], mouth: ['Mouth Open', 'mouth'],
-  puff: ['Cheek Puff', 'puff'], puffRelease: ['Shockwave', 'puff'], brows: ['Brows Up', 'brows'],
-  tilt: ['Head Tilt', 'tilt'], nod: ['Nod · Yes', 'nod'], shake: ['Shake · No', 'shake'],
-  swipe: ['Swipe', 'swipe'], rune: ['Rune', 'circle'], eyesClosed: ['Eyes Closed', 'closed'],
+  pinch: ['Pinch', 'pinch'], fist: ['Fist', 'fist'], gravity: ['Fist · pull', 'fist'],
+  peace: ['Peace sign', 'peace'], thumbsUp: ['Thumbs up', 'thumbsUp'], open: ['Open hand', 'palm'],
+  point: ['Point', 'point'], frame: ['Picture frame', 'twoPalms'],
+  winkL: ['Left wink', 'winkL'], winkR: ['Right wink', 'winkR'], blink: ['Blink', 'blink'],
+  doubleBlink: ['Double blink', 'doubleBlink'], smile: ['Smile', 'smile'], mouth: ['Open mouth', 'mouth'],
+  puff: ['Puffed cheeks', 'puff'], puffRelease: ['Big puff', 'puff'], brows: ['Eyebrows up', 'brows'],
+  tilt: ['Head tilt', 'tilt'], nod: ['Nod for yes', 'nod'], shake: ['Shake for no', 'shake'],
+  swipe: ['Swipe', 'swipe'], rune: ['Magic shape', 'circle'], eyesClosed: ['Eyes closed', 'closed'],
 };
 const ONE_SHOT = new Set(['winkL', 'winkR', 'blink', 'doubleBlink', 'nod', 'shake', 'swipe', 'rune', 'peace', 'thumbsUp', 'puffRelease']);
 

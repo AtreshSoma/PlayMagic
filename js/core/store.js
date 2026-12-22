@@ -6,25 +6,18 @@ import { pick } from './util.js';
 
 const KEY = 'aetheria.v1';
 
-export const TITLES = [
-  'Novice Weaver', 'Star-Sworn Initiate', 'Ember Adept', 'Tidecaller',
-  'Prism Seer', 'Keeper of Runes', 'Moon-Warden', 'Archweaver of Dusk',
-];
-export const EMBLEMS = ['✶', '☽', '❂', '◈', '✧', '⚝', '❖', '☄', '✺', '⟁'];
-
-const A = ['Ae', 'Ly', 'Se', 'Ka', 'Or', 'Va', 'Ny', 'Il', 'Tha', 'Mi', 'Ze', 'Ro', 'Ca', 'Eli', 'Sa', 'Ve'];
-const B = ['ra', 'ven', 'ris', 'lune', 'dor', 'wyn', 'sha', 'mir', 'qua', 'len', 'nis', 'rae', 'lis', 'thra'];
-const C = ['', 'a', 'el', 'is', 'or', 'yn', 'e'];
-export const randomName = () => pick(A) + pick(B) + pick(C);
+const A = ['Brave', 'Sunny', 'Swift', 'Clever', 'Jolly', 'Mighty', 'Sparkly', 'Lucky', 'Bouncy', 'Cosmic', 'Gentle', 'Super'];
+const B = ['Otter', 'Panda', 'Fox', 'Dolphin', 'Tiger', 'Penguin', 'Koala', 'Dragon', 'Robin', 'Rabbit', 'Turtle', 'Comet'];
+export const randomName = () => `${pick(A)} ${pick(B)}`;
 
 const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const defaults = () => ({
   version: 1,
-  profile: { name: randomName(), title: 0, emblem: 0 },
-  settings: { theme: 'astral', intensity: 1, mirror: 'ethereal', volume: 0.7, muted: false, swapWinks: false, quality: 'auto' },
-  best: { weaver: 0, constellations: 0, echoes: 0, lightmirror: 0, gate: 0, starcatcher: 0, sculptor: 0, orchestra: 0, slice: 0, runner: 0, beat: 0, rails: 0, kingdom: 0, rally: 0, keeper: 0 },
+  profile: { name: randomName() },
+  settings: { theme: '', intensity: 1, mirror: 'ethereal', volume: 0.7, muted: false, swapWinks: false, quality: 'auto' },
+  best: { weaver: 0, constellations: 0, echoes: 0, lightmirror: 0, gate: 0, starcatcher: 0, sculptor: 0, orchestra: 0, slice: 0, runner: 0, beat: 0, rails: 0, kingdom: 0, rally: 0, keeper: 0, pegs: 0, delivery: 0 },
   history: [],
   totals: { runes: 0, games: 0, orbs: 0, spirits: 0, stars: 0 },
   bestCombo: 0,
@@ -65,7 +58,7 @@ export const store = {
     }, 150);
   },
 
-  /** Daily "Resonance Streak": consecutive days you have woven. */
+  /** Days in a row you have played. */
   touchStreak() {
     const s = this.data.streak, today = dayKey();
     if (s.last === today) return s.days;

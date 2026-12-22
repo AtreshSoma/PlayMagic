@@ -12,11 +12,14 @@
 //                    Spark (zaps the rival just ahead)
 // Keys: ← → (A / D) steer · Space use item. Mouse: steer by pointer position.
 // ---------------------------------------------------------------------------
+import { touching } from '../ui/hud.js';
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { GameBase, HUD_Y } from './base.js';
 import { drawLumo } from './lumo.js';
 import { glowText, roundRect } from '../ui/draw.js';
-import { TAU, rand, pick, clamp, rgba, approach, fmt } from '../core/util.js';
+import { TAU, rand, pick, clamp, rgba, approach } from '../core/util.js';
+import { drawCoin } from './art.js';
+import { pine } from '../fx/world.js';
 
 const SEG = 200, ROAD = 2000, CAM_H = 1000, DRAW = 150, DEPTH = 0.84, LAPS = 3;
 const MAX = SEG * 60, ACCEL = MAX / 4, OFFROAD = MAX / 3.2, CENTRIFUGAL = 0.3;
@@ -49,9 +52,37 @@ function buildTrack() {
   return segs;
 }
 
+/** A rounded hover-kart seen from behind; the player's carries Lumo. */
+export function drawKartArt(ctx, x, y, s, color, steer, t, { stunned = false, player = false, boost = false, shield = false } = {}) {
+  if (s < 0.03) return;
+  const w = 150 * s, h = 60 * s;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(steer * 0.12 + (stunned ? Math.sin(t * 30) * 0.3 : 0));
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 4 * s, w * 0.6, h * 0.25, 0, 0, TAU); ctx.fill();
+  // exhaust glow
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const fl = player && boost ? 2.2 : 1;
+  for (const side of [-1, 1]) ctx.drawImage(app.particles.spriteCanvas(player && boost ? '#ffe27a' : '#7ff3ff'), side * w * 0.28 - 18 * s * fl, -h * 0.35 - 18 * s * fl, 36 * s * fl, 36 * s * fl);
+  ctx.restore();
+  // wheels + body
+  ctx.fillStyle = '#1b1840';
+  for (const side of [-1, 1]) { roundRect(ctx, side * w * 0.5 - (side > 0 ? 26 * s : 0), -h * 0.75, 26 * s, h * 0.75, 8 * s); ctx.fill(); }
+  const g = ctx.createLinearGradient(0, -h * 1.1, 0, 0);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, color); g.addColorStop(1, rgba(color, 0.7));
+  roundRect(ctx, -w * 0.42, -h * 1.05, w * 0.84, h * 0.8, 18 * s); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, 2 * s); ctx.stroke();
+  ctx.fillStyle = 'rgba(20,16,50,0.7)'; roundRect(ctx, -w * 0.22, -h * 0.85, w * 0.44, h * 0.3, 8 * s); ctx.fill();
+  if (player) drawLumo(ctx, 0, -h * 1.45, 26 * s, { dir: Math.sign(steer) * (Math.abs(steer) > 0.2 ? 1 : 0), accent: color, glow: false, scarf: false, mood: boost ? 'wow' : 'happy' });
+  else { ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(0, -h * 1.35, 20 * s, 0, TAU); ctx.fill(); }
+  if (player && shield) { ctx.strokeStyle = rgba('#7ff3ff', 0.6 + 0.3 * Math.sin(t * 10)); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, -h * 0.8, w * 0.7, h * 1.3, 0, 0, TAU); ctx.stroke(); }
+  if (stunned) { ctx.fillStyle = '#ffe27a'; for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.1; ctx.beginPath(); ctx.arc(Math.cos(a) * 30 * s, -h * 1.9 + Math.sin(a) * 8 * s, 5 * s, 0, TAU); ctx.fill(); } }
+  ctx.restore();
+}
+
 export class RallyGame extends GameBase {
   constructor() {
     super('rally', 'Nebula Rally');
+    this.pad = { left: ['left', 'right'], right: ['item'] }; // finger buttons (js/ui/touchpad.js)
     this.duration = Infinity; this.maxLives = 0;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'twoPalms', key: '← →' }, { cue: 'tiltHand', key: 'Mouse' }, { cue: 'pinch', key: 'Space' }];
@@ -88,7 +119,7 @@ export class RallyGame extends GameBase {
     if (hands.length === 1) return clamp((hands[0].palmX - W / 2) / (W * 0.25), -1, 1);
     const kd = (fb.held('ArrowRight') || fb.held('KeyD') ? 1 : 0) - (fb.held('ArrowLeft') || fb.held('KeyA') ? 1 : 0);
     if (kd) return kd;
-    if (inp.mouseHand.present && app.t - fb.lastMove < 2) return clamp((inp.mouseHand.x - W / 2) / (W * 0.3), -1, 1);
+    if (inp.mouseHand.present && !touching() && app.t - fb.lastMove < 2) return clamp((inp.mouseHand.x - W / 2) / (W * 0.3), -1, 1);
     if (inp.face.present) return clamp(inp.vals.tilt / 0.35, -1, 1);
     return 0;
   }
@@ -109,7 +140,7 @@ export class RallyGame extends GameBase {
     const W = app.W;
     this.steer = approach(this.steer, this.readSteer(), dt, 0.08);
     this.wheel = approach(this.wheel, this.steer, dt, 0.05);
-    for (const e of app.input.events) if (e.type === 'pinchStart' || e.type === 'peace' || (e.type === 'blink' && e.key) || e.type === 'thumbsUp') this.useItem();
+    for (const e of app.input.events) if ((e.type === 'pinchStart' && !touching()) || e.type === 'peace' || (e.type === 'blink' && e.key) || e.type === 'thumbsUp') this.useItem();
 
     if (this.countdown > 0) {
       const before = Math.ceil(this.countdown);
@@ -176,12 +207,12 @@ export class RallyGame extends GameBase {
     const bonus = (7 - this.place) * 1000 + Math.max(0, Math.round((240 - this.raceT) * 10));
     this.score += bonus;
     app.audio.victory(); app.fx.flash('#ffe27a', 0.35);
-    app.fx.text(app.W / 2, app.H * 0.3, `FINISHED ${this.ordinal(this.place).toUpperCase()}!`, { color: '#ffe27a', size: 42, dur: 2.5 });
+    app.fx.text(app.W / 2, app.H * 0.3, `You finished ${this.ordinal(this.place)}!`, { color: '#ffe27a', size: 42, dur: 2.5 });
   }
 
   isOver() { return this.finished && this.finishT > 2.6; }
   ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][n] || 'th'); }
-  resultTitle() { return `${this.ordinal(this.place).toUpperCase()} PLACE · ${this.coins} COINS`; }
+  resultTitle() { return `${this.ordinal(this.place)} place, ${this.coins} coins`; }
   resultExtra() { return `Race time ${this.raceT.toFixed(1)} s`; }
 
   // ------------------------------------------------------------------ render
@@ -193,15 +224,7 @@ export class RallyGame extends GameBase {
   drawBack(ctx) {
     if (this.state === 'intro') return;
     const W = app.W, H = app.H, t = app.t, acc = this.accent;
-    // space backdrop: planets drift opposite to the curves
-    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.55);
-    sky.addColorStop(0, 'rgba(8, 6, 30, 0.5)'); sky.addColorStop(1, 'rgba(90, 30, 120, 0.35)');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    for (const [fx, fy, r, col] of [[0.2, 0.18, 60, '#ff9be8'], [0.75, 0.12, 34, '#7ff3ff'], [0.55, 0.28, 90, '#b69bff']]) {
-      const x = ((fx - this.skyX) % 1 + 1) % 1 * W;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.drawImage(app.particles.spriteCanvas(col), x - r * 2.4, H * fy - r * 2.4, r * 4.8, r * 4.8); ctx.restore();
-      ctx.fillStyle = rgba(col, 0.75); ctx.beginPath(); ctx.arc(x, H * fy, r * 0.5, 0, TAU); ctx.fill();
-    }
+    const look = { day: ['#8a4b78', '#7d416e', '#ff9d6b', '#fff1d6', '#4d3c8a', '#463681'], night: ['#1e1246', '#160c38', '#ff7ad9', '#7ff3ff', '#3a2a7a', '#34266e'], xmas: ['#dbe8fa', '#c7daf4', '#e0394a', '#ffffff', '#4a5f96', '#43578c'] }[app.themeKey];
     // road
     const base = this.segAt(this.pos), pct = (this.pos % SEG) / SEG;
     const camY = base.y0 + (base.y1 - base.y0) * pct + CAM_H, camX = this.x * ROAD;
@@ -217,10 +240,10 @@ export class RallyGame extends GameBase {
       if (p1.cz <= DEPTH || p2.y >= p1.y || p2.y >= maxy) continue;
       const band = Math.floor(s.index / 3) % 2;
       // space "verge"
-      ctx.fillStyle = band ? 'rgba(30, 18, 70, 0.9)' : 'rgba(22, 12, 56, 0.9)'; ctx.fillRect(0, p2.y, W, p1.y - p2.y + 1);
-      const quad = (x1, y1, w1, x2, y2, w2, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x1 - w1, y1); ctx.lineTo(x2 - w2, y2); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x1 + w1, y1); ctx.closePath(); ctx.fill(); };
-      quad(p1.x, p1.y, p1.w * 1.15, p2.x, p2.y, p2.w * 1.15, band ? '#ff7ad9' : '#7ff3ff');
-      quad(p1.x, p1.y, p1.w, p2.x, p2.y, p2.w, s.boost ? (Math.floor(t * 8) % 2 ? '#ffe27a' : '#ffb347') : band ? '#3a2a7a' : '#34266e');
+      ctx.fillStyle = band ? look[0] : look[1]; ctx.fillRect(0, p2.y, W, p1.y - p2.y + 1);
+      const quad = (x1, y1, w1, x2, y2, w2, col) => { ctx.fillStyle = col; y1 += 2; /* covers the strip of roadside behind it, so no hairlines */ ctx.beginPath(); ctx.moveTo(x1 - w1, y1); ctx.lineTo(x2 - w2, y2); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x1 + w1, y1); ctx.closePath(); ctx.fill(); };
+      quad(p1.x, p1.y, p1.w * 1.15, p2.x, p2.y, p2.w * 1.15, band ? look[2] : look[3]);
+      quad(p1.x, p1.y, p1.w, p2.x, p2.y, p2.w, s.boost ? (Math.floor(t * 8) % 2 ? '#ffe27a' : '#ffb347') : band ? look[4] : look[5]);
       if (band) for (const lx of [-1 / 3, 1 / 3]) quad(p1.x + p1.w * lx, p1.y, p1.w * 0.015, p2.x + p2.w * lx, p2.y, p2.w * 0.015, 'rgba(255,255,255,0.6)');
       if (s.index === 0) quad(p1.x, p1.y, p1.w, p2.x, p2.y, p2.w, Math.floor(t * 4) % 2 ? '#ffffff' : '#1b1840');
       maxy = p2.y;
@@ -235,22 +258,22 @@ export class RallyGame extends GameBase {
       for (const sp of s.sprites) {
         const sx = p.x + sp.x * p.w, h = 900 * sc * (sp.kind === 'arch' ? 1.4 : 1);
         if (sp.kind === 'arch') { ctx.strokeStyle = rgba(sp.hue, 0.8); ctx.lineWidth = Math.max(2, 60 * sc); ctx.beginPath(); ctx.arc(p.x, p.y, p.w * 1.3, Math.PI, TAU); ctx.stroke(); }
-        else { ctx.fillStyle = rgba(sp.hue, 0.85); ctx.beginPath(); ctx.moveTo(sx, p.y - h); ctx.lineTo(sx + h * 0.22, p.y); ctx.lineTo(sx - h * 0.22, p.y); ctx.closePath(); ctx.fill(); }
+        else if (h > 3) pine(ctx, sx, p.y, h, app.themeKey === 'xmas' ? '#2b7a5c' : app.themeKey === 'night' ? sp.hue : '#5e3f7d', app.themeKey === 'xmas' ? '#ffffff' : null);
       }
       if (s.box) for (const b of s.box) if (b.away <= 0) {
         const bx = p.x + b.x * p.w, r = 260 * sc;
         ctx.save(); ctx.translate(bx, p.y - r * 1.4); ctx.rotate(t * 2);
         roundRect(ctx, -r / 2, -r / 2, r, r, r * 0.2); ctx.fillStyle = `hsla(${(t * 120) % 360},100%,65%,0.85)`; ctx.fill();
-        ctx.fillStyle = '#ffffff'; ctx.font = `800 ${Math.max(6, r * 0.6)}px Sora, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', 0, r * 0.04);
+        ctx.fillStyle = '#ffffff'; ctx.font = `800 ${Math.max(6, r * 0.6)}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', 0, r * 0.04);
         ctx.restore();
       }
-      if (s.coins) for (const c of s.coins) if (!c.got) { const r = 120 * sc; ctx.fillStyle = '#ffd36e'; ctx.beginPath(); ctx.ellipse(p.x + c.x * p.w, p.y - r * 2, r * Math.abs(Math.cos(t * 4)) + 1, r, 0, 0, TAU); ctx.fill(); }
+      if (s.coins) for (const c of s.coins) if (!c.got) { const r = 120 * sc; if (r > 0.8) drawCoin(ctx, p.x + c.x * p.w, p.y - r * 2, r, Math.cos(t * 4)); }
       for (const r of rivalsBySeg.get(s.index) || []) this.drawKart(ctx, p.x + r.x * p.w, p.y, sc * 4.2, r.color, 0, r.stun > 0);
       ctx.restore();
     }
     // the player's kart
     const bounce = Math.sin(t * 30) * (this.speed / MAX) * 1.5;
-    this.drawKart(ctx, W / 2, H - 70 + bounce, Math.min(W, H) / 900, acc, this.steer, false, true);
+    this.drawKart(ctx, W / 2, H - (H < 700 ? 84 : 110) + bounce, clamp(Math.min(W, H) / 640, 0.75, 1.6), acc, this.steer, false, true);
     if (this.boostT > 0) { // speed lines
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       for (let k = 0; k < 26; k++) {
@@ -262,38 +285,13 @@ export class RallyGame extends GameBase {
     }
   }
 
-  /** A rounded hover-kart seen from behind; the player's carries Lumo. */
-  drawKart(ctx, x, y, s, color, steer, stunned, player = false) {
-    if (s < 0.03) return;
-    const t = app.t, w = 150 * s, h = 60 * s;
-    ctx.save();
-    ctx.translate(x, y); ctx.rotate(steer * 0.12 + (stunned ? Math.sin(t * 30) * 0.3 : 0));
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 4 * s, w * 0.6, h * 0.25, 0, 0, TAU); ctx.fill();
-    // exhaust glow
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const fl = player && this.boostT > 0 ? 2.2 : 1;
-    for (const side of [-1, 1]) ctx.drawImage(app.particles.spriteCanvas(player && this.boostT > 0 ? '#ffe27a' : '#7ff3ff'), side * w * 0.28 - 18 * s * fl, -h * 0.35 - 18 * s * fl, 36 * s * fl, 36 * s * fl);
-    ctx.restore();
-    // wheels + body
-    ctx.fillStyle = '#1b1840';
-    for (const side of [-1, 1]) { roundRect(ctx, side * w * 0.5 - (side > 0 ? 26 * s : 0), -h * 0.75, 26 * s, h * 0.75, 8 * s); ctx.fill(); }
-    const g = ctx.createLinearGradient(0, -h * 1.1, 0, 0);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, color); g.addColorStop(1, rgba(color, 0.7));
-    roundRect(ctx, -w * 0.42, -h * 1.05, w * 0.84, h * 0.8, 18 * s); ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, 2 * s); ctx.stroke();
-    ctx.fillStyle = 'rgba(20,16,50,0.7)'; roundRect(ctx, -w * 0.22, -h * 0.85, w * 0.44, h * 0.3, 8 * s); ctx.fill();
-    if (player) drawLumo(ctx, 0, -h * 1.45, 26 * s, { dir: Math.sign(steer) * (Math.abs(steer) > 0.2 ? 1 : 0), accent: color, glow: false, scarf: false, mood: this.boostT > 0 ? 'wow' : 'happy' });
-    else { ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(0, -h * 1.35, 20 * s, 0, TAU); ctx.fill(); }
-    if (player && this.shieldT > 0) { ctx.strokeStyle = rgba('#7ff3ff', 0.6 + 0.3 * Math.sin(t * 10)); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, -h * 0.8, w * 0.7, h * 1.3, 0, 0, TAU); ctx.stroke(); }
-    if (stunned) { ctx.fillStyle = '#ffe27a'; for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.1; ctx.beginPath(); ctx.arc(Math.cos(a) * 30 * s, -h * 1.9 + Math.sin(a) * 8 * s, 5 * s, 0, TAU); ctx.fill(); } }
-    ctx.restore();
-  }
+  drawKart(ctx, x, y, s, color, steer, stunned, player = false) { drawKartArt(ctx, x, y, s, color, steer, app.t, { stunned, player, boost: this.boostT > 0, shield: this.shieldT > 0 }); }
 
   drawHud(ctx) {
     const W = app.W, H = app.H, acc = this.accent;
-    glowText(ctx, this.ordinal(this.place).toUpperCase(), 40, 120, { size: 44, align: 'left', glow: acc });
-    glowText(ctx, `LAP ${Math.min(this.lap, LAPS)} / ${LAPS}`, W / 2, 70, { size: 26, glow: acc });
-    glowText(ctx, `● ${this.coins}   ·   ${fmt(this.score)} pts   ·   ${Math.round(this.speed / MAX * 180)} km/h`, W / 2, HUD_SUB_Y - 30, { size: 11, font: 'Inter', weight: 700, spacing: 2, color: 'rgba(255,255,255,0.75)', blur: 0 });
+    glowText(ctx, this.ordinal(this.place), 24, 104, { size: 52, weight: 900, align: 'left', blur: 0 });
+    glowText(ctx, `Lap ${Math.min(this.lap, LAPS)} of ${LAPS}`, W / 2, HUD_Y + 8, { size: 30, weight: 900, blur: 0 });
+    glowText(ctx, `${this.coins} coins   ·   ${Math.round(this.speed / MAX * 180)} km/h`, W / 2, HUD_Y + 38, { size: 16, font: 'Inter', weight: 700, blur: 0 });
     // item slot
     const ix = 64, iy = H - 150;
     ctx.save(); roundRect(ctx, ix - 34, iy - 34, 68, 68, 20); ctx.fillStyle = 'rgba(12,10,36,0.6)'; ctx.fill(); ctx.strokeStyle = this.item ? acc : 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
@@ -307,7 +305,7 @@ export class RallyGame extends GameBase {
     ctx.restore();
     if (this.countdown > 0) {
       const n = Math.ceil(this.countdown);
-      glowText(ctx, n > 3 ? 'READY' : n > 0 ? String(n) : 'GO!', W / 2, H * 0.36, { size: 84, glow: acc, blur: 30 });
+      glowText(ctx, n > 3 ? 'Ready?' : n > 0 ? String(n) : 'Go!', W / 2, H * 0.36, { size: 84, glow: acc, blur: 30 });
     }
   }
 }

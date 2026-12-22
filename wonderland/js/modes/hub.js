@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Wonderland Home. The same calm layout as the AETHERIA Home, in storybook
+// Wonderland Home. The same calm layout as the PlayMagic Home, in storybook
 // colours: a clear header, a big "chosen world" card on the left (living
 // picture, name, what it needs, simple steps, one big Play button) and the
 // seven worlds as picture cards on the right. Pictures do the talking for
@@ -65,8 +65,8 @@ export class HubMode {
         </div>
         <div class="top-actions">
           <p class="cam-chip" role="status"><i aria-hidden="true"></i><span></span></p>
-          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to AETHERIA">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>AETHERIA</span>
+          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to PlayMagic">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>PlayMagic</span>
           </a>
         </div>
       </header>

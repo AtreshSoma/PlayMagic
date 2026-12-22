@@ -19,8 +19,8 @@ export class Hud {
     this.noHandT = 0;
   }
 
-  toast(text, glyph = '✦', ms = 2200) {
-    this.toastEl.innerHTML = `<span class="g">${glyph}</span>${text}`;
+  toast(text, glyph = '', ms = 2200) {
+    this.toastEl.innerHTML = `${glyph ? `<span class="g">${glyph}</span> ` : ''}${text}`;
     this.toastEl.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), ms);
@@ -33,7 +33,7 @@ export class Hud {
   celebrate(magic, n, total) {
     this.celEl.querySelector('.cel-icon').innerHTML = ICONS[magic.icon] || '';
     this.celEl.querySelector('.cel-name').textContent = magic.name;
-    this.celEl.querySelector('.cel-count').textContent = `${n} of ${total} magics found`;
+    this.celEl.querySelector('.cel-count').textContent = `${n} of ${total} moves found`;
     this.celEl.classList.add('show');
     clearTimeout(this.celTimer);
     this.celTimer = setTimeout(() => this.celEl.classList.remove('show'), 2600);
@@ -71,4 +71,6 @@ export class Hud {
 }
 
 /** "Pinch" or "Click", depending on what is steering the cursor. */
-export function verb() { return app.mode === 'camera' && app.input.cursor.source !== 'mouse' ? 'Pinch' : 'Click'; }
+export function verb() { return app.mode === 'camera' && app.input.cursor.source !== 'mouse' ? 'Pinch' : touching() ? 'Tap' : 'Click'; }
+/** Playing with fingers on a screen (no camera, no mouse). */
+export function touching() { return app.mode !== 'camera' && app.input?.fb.pointerType === 'touch'; }

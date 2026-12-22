@@ -1,11 +1,11 @@
 // ---------------------------------------------------------------------------
-// Mouse & keyboard fallback ("touch-weaving"). Produces the same events as the
+// Mouse & keyboard fallback ("no camera needed"). Produces the same events as the
 // camera pipeline so every feature can be tested without a webcam.
 //   mouse move  → hand cursor + gaze      left hold → pinch, release → palm
 //   shift-drag / right-drag → rune casting    wheel → two-hand zoom
 //   Space blink · ←/→/↑ swipes · 1 smile · 2 mouth · 3 brows · 4 focus
-//   A/D head tilt · 7/8/9 cast ◯/△/꩜ · G spellbook · L leaderboard
-//   R settings · M mute · V mirror · C runic card · Esc back
+//   A/D head tilt · 7/8/9 cast ◯/△/꩜ · G moves · L trophies
+//   R settings · M mute · V mirror · C picture card · Esc back
 // Expanded gesture vocabulary (held keys act as hand poses on the mouse hand):
 //   H open palm · F fist (gravity well) · P peace · T thumbs up · B two-hand frame
 //   O cheek puff · Z / X left / right wink · Y nod (yes) · N shake (no)
@@ -32,7 +32,7 @@ export class Fallback {
     this.x = window.innerWidth / 2; this.y = window.innerHeight / 2;
     this.down = false; this.right = false; this.shift = false;
     this.lastMove = -10; this.keys = new Set(); this.queue = []; this.tapUntil = {};
-    this.enabled = true; this.pointerType = 'mouse';
+    this.enabled = true; this.pointerType = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
     const now = () => performance.now() / 1000;
 
     window.addEventListener('pointermove', (e) => {

@@ -11,11 +11,11 @@
 // Mouse / touch: click or tap a pad. Keys: D F J K.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { GameBase } from './base.js';
 import { glowText } from '../ui/draw.js';
 import { drawKey } from '../ui/signifiers.js';
 import { mtof } from '../audio/audio.js';
-import { TAU, clamp, rgba, dist, pick } from '../core/util.js';
+import { TAU, clamp, rgba, dist, pick, mixHex } from '../core/util.js';
 
 const BPM = 104, BEAT = 60 / BPM;
 const LEAD = 1.5;            // seconds a note travels before it lands
@@ -76,7 +76,8 @@ export class BeatGame extends GameBase {
 
   padPos(i) {
     const W = app.W, H = app.H, r = clamp(Math.min(W, H) * 0.075, 44, 78);
-    return { x: W * PADS[i].fx, y: H * PADS[i].fy, r };
+    const tall = W < 600, inner = i === 1 || i === 2; // phones: a roomy square instead of an arc
+    return { x: W * (tall ? (i < 2 ? 0.25 : 0.75) : PADS[i].fx), y: H * (tall ? (inner ? 0.66 : 0.4) : PADS[i].fy), r };
   }
 
   /** Backing track: kick on beats, hat on off-beats, a bass note per bar. */
@@ -157,7 +158,7 @@ export class BeatGame extends GameBase {
   }
 
   get accuracy() { const total = this.perfect + this.good + this.misses; return total ? (this.perfect + this.good * 0.5) / total : 0; }
-  resultTitle() { return `ACCURACY ${Math.round(this.accuracy * 100)}%`; }
+  resultTitle() { return `${Math.round(this.accuracy * 100)}% on the beat`; }
   resultExtra() { return `${this.perfect} perfect · ${this.good} good · ${this.misses} missed`; }
 
   // ------------------------------------------------------------------ draw
@@ -181,13 +182,13 @@ export class BeatGame extends GameBase {
       ctx.globalAlpha = 0.35 + st.flash * 0.6;
       ctx.drawImage(app.particles.spriteCanvas(pd.col), x - R * 2.4, y - R * 2.4, R * 4.8, R * 4.8);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = rgba(pd.col, 0.95); ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = rgba('#ffffff', 0.35); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(x, y, R * 0.7, 0, TAU); ctx.stroke();
-      // the lane from centre to pad
-      ctx.strokeStyle = rgba(pd.col, 0.12); ctx.lineWidth = r * 0.5; ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(pd.col, 0.22); ctx.lineWidth = r * 0.5; ctx.lineCap = 'round'; // the lane from centre to pad
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+      const fill = ctx.createRadialGradient(x - R * 0.3, y - R * 0.4, R * 0.1, x, y, R); fill.addColorStop(0, mixHex(pd.col, '#ffffff', 0.35 + st.flash * 0.5)); fill.addColorStop(1, mixHex(pd.col, '#2a1060', 0.35 - st.flash * 0.3));
+      ctx.fillStyle = fill; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = `800 ${R * 0.9}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(i % 2 ? '♫' : '♪', x, y);
+      ctx.globalCompositeOperation = 'lighter';
     });
     // notes: glide from centre, approach ring shrinks onto the pad
     for (const n of this.chart) {
@@ -197,17 +198,17 @@ export class BeatGame extends GameBase {
       const nx = cx + (x - cx) * p, ny = cy + (y - cy) * p;
       const a = n.missed ? Math.max(0, 1 + d * 4) : 1;
       ctx.globalAlpha = a;
-      ctx.drawImage(app.particles.spriteCanvas(col), nx - 26, ny - 26, 52, 52);
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(nx, ny, 8 + p * 6, 0, TAU); ctx.fill();
-      if (d > 0) { ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r * (1 + d / LEAD * 1.4), 0, TAU); ctx.stroke(); }
+      ctx.drawImage(app.particles.spriteCanvas(col), nx - 44, ny - 44, 88, 88);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(nx, ny, 12 + p * 10, 0, TAU); ctx.fill();
+      if (d > 0) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, r * (1 + d / LEAD * 1.4), 0, TAU); ctx.stroke(); }
       ctx.globalAlpha = 1;
     }
     ctx.restore();
     // judgements + key hints
     PADS.forEach((pd, i) => {
       const { x, y, r } = this.padPos(i), st = this.padState[i];
-      if (st.judgeT > 0) glowText(ctx, st.judge, x, y - r - 22 - (0.6 - st.judgeT) * 30, { size: st.judge === 'Perfect' ? 20 : 15, font: 'Cinzel', weight: 700, color: st.judge === 'Miss' ? '#9a94c8' : '#ffffff', glow: pd.col, alpha: clamp(st.judgeT * 3) });
-      if (!cam) drawKey(ctx, pd.label, x, y + r + 22, 22, { alpha: 0.7 });
+      if (st.judgeT > 0) glowText(ctx, st.judge, x, y - r - 22 - (0.6 - st.judgeT) * 30, { size: st.judge === 'Perfect' ? 30 : 24, weight: 900, color: st.judge === 'Miss' ? '#cfc8ff' : '#ffffff', glow: pd.col, alpha: clamp(st.judgeT * 3) });
+      if (!cam) drawKey(ctx, pd.label, x, y + r + 28, 28, { alpha: 1 });
     });
     if (this.songT < 0 + BEAT * 4) {
       const n = Math.ceil((BEAT * 4 - this.songT) / BEAT);
@@ -216,7 +217,7 @@ export class BeatGame extends GameBase {
   }
 
   drawFront(ctx) {
-    if (this.state === 'play') glowText(ctx, `${Math.round(this.accuracy * 100)}% accuracy`, app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 600, spacing: 2, color: 'rgba(255,255,255,0.6)', blur: 0 });
+    if (this.state === 'play') this.subHud(ctx, `${Math.round(this.accuracy * 100)}% on the beat`);
     super.drawFront(ctx);
   }
 }

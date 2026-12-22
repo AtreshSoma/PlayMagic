@@ -45,7 +45,7 @@ export class Effects {
     });
   }
 
-  text(x, y, str, { color = '#ffffff', size = 22, dur = 1.1, rise = 40, font = 'Cinzel', weight = 600 } = {}) {
+  text(x, y, str, { color = '#ffffff', size = 22, dur = 1.1, rise = 40, font = 'Cinzel', weight = 800 } = {}) {
     this.add(dur, (ctx, p) => {
       const a = p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85;
       const s = p < 0.15 ? easeOutBack(p / 0.15) : 1;
@@ -212,6 +212,6 @@ export class Effects {
 
   /** Small label that pops near a body part when a facial trigger fires. */
   glyphFlash(x, y, label, color = app.theme.accent) {
-    this.text(x, y, label, { color, size: 13, dur: 1, rise: 28, font: 'Inter', weight: 600 });
+    this.text(x, y, label, { color, size: 26, dur: 1, rise: 28 });
   }
 }

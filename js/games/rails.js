@@ -16,13 +16,40 @@
 // Space keys, or swipe with the mouse / a finger.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { drawSantaHat, drawCoin, isXmas } from './art.js';
+import { GameBase } from './base.js';
 import { BodyMotion } from '../input/body.js';
 import { glowText, roundRect } from '../ui/draw.js';
-import { TAU, rand, pick, clamp, rgba, approach, fmt } from '../core/util.js';
+import { TAU, rand, pick, clamp, rgba, approach, fmt, mixHex } from '../core/util.js';
 
 const HIT_Z = 0.025, JUMP_T = 0.7, SLIDE_T = 0.65;
 const BUILDING_HUES = ['#ff7ad9', '#7ff3ff', '#ffd36e', '#b69bff', '#9dff9a'];
+
+/** The runner seen from behind: feet at (x, y), run-cycle phase ph. */
+export function drawRunnerArt(ctx, x, y, s, ph, jumping) {
+  ctx.save(); ctx.translate(x, y);
+  // legs (run cycle, seen from behind)
+  ctx.strokeStyle = '#2a2050'; ctx.lineCap = 'round'; ctx.lineWidth = 11 * s;
+  const swing = jumping ? 0.5 : Math.sin(ph);
+  for (const side of [-1, 1]) {
+    const a = side * swing * 0.6;
+    ctx.beginPath(); ctx.moveTo(side * 8 * s, -44 * s); ctx.lineTo(side * 10 * s + Math.sin(a) * 18 * s, -22 * s + Math.abs(Math.cos(a)) * 0); ctx.lineTo(side * 9 * s + Math.sin(a) * 26 * s, -4 * s - Math.max(0, side * swing) * 10 * s); ctx.stroke();
+    ctx.fillStyle = '#ff7ad9'; ctx.beginPath(); ctx.ellipse(side * 9 * s + Math.sin(a) * 26 * s, -2 * s - Math.max(0, side * swing) * 10 * s, 9 * s, 5 * s, 0, 0, TAU); ctx.fill();
+  }
+  // hoodie body
+  const g = ctx.createLinearGradient(0, -100 * s, 0, -40 * s);
+  g.addColorStop(0, '#7ff3ff'); g.addColorStop(1, '#3a8fd9');
+  roundRect(ctx, -22 * s, -98 * s, 44 * s, 58 * s, 16 * s); ctx.fillStyle = g; ctx.fill();
+  // arms swing opposite the legs
+  ctx.strokeStyle = '#3a8fd9'; ctx.lineWidth = 10 * s;
+  for (const side of [-1, 1]) { const a = -side * swing * 0.7; ctx.beginPath(); ctx.moveTo(side * 20 * s, -88 * s); ctx.lineTo(side * 30 * s + Math.sin(a) * 10 * s, -62 * s - (jumping ? 24 * s : 0)); ctx.stroke(); }
+  // head + cap (back view) + backpack
+  ctx.fillStyle = '#ffd6b8'; ctx.beginPath(); ctx.arc(0, -112 * s, 16 * s, 0, TAU); ctx.fill();
+  if (isXmas()) drawSantaHat(ctx, 0, -110 * s, 17 * s, Math.sin(ph) * 0.3);
+  else { ctx.fillStyle = '#ff7ad9'; ctx.beginPath(); ctx.arc(0, -116 * s, 17 * s, Math.PI, TAU); ctx.fill(); ctx.fillRect(-6 * s, -118 * s, 12 * s, 6 * s); }
+  roundRect(ctx, -15 * s, -90 * s, 30 * s, 34 * s, 8 * s); ctx.fillStyle = '#ffd36e'; ctx.fill();
+  ctx.restore();
+}
 
 export class RailsGame extends GameBase {
   constructor() {
@@ -175,7 +202,7 @@ export class RailsGame extends GameBase {
     this.objs = this.objs.filter((o) => !o.got && (o.type === 'train' ? o.z + o.len > -0.1 : o.z > -0.06));
   }
 
-  resultTitle() { return `${fmt(this.dist)} M · ${this.coins} COINS`; }
+  resultTitle() { return `${fmt(this.dist)} m, ${this.coins} coins`; }
 
   // ------------------------------------------------------------------ draw
   drawBuildings(ctx) {
@@ -186,7 +213,8 @@ export class RailsGame extends GameBase {
       const p = this.project(b.side * (1.9 + b.off), b.z), s = p.s, w = b.w * app.W * 0.12 * s * 2.2, h = b.h * H * 0.3 * s * 1.6;
       const x = p.x - (b.side > 0 ? 0 : w), y = p.y - h, fade = clamp((1 - b.z) * 2.5);
       ctx.save(); ctx.globalAlpha = fade;
-      ctx.fillStyle = 'rgba(18, 12, 46, 0.92)'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = { day: '#5b3a86', night: '#1a1240', xmas: '#33437a' }[app.themeKey]; ctx.fillRect(x, y, w, h);
+      if (app.themeKey === 'xmas') { ctx.fillStyle = '#fff'; roundRect(ctx, x - w * 0.03, y - 9 * s, w * 1.06, 18 * s, 8 * s); ctx.fill(); }
       ctx.strokeStyle = rgba(b.hue, 0.55); ctx.lineWidth = Math.max(1, 2 * s); ctx.strokeRect(x, y, w, h);
       // lit windows
       const cols = 4, rows = Math.max(3, Math.round(b.h * 4)), cw = w / cols, rh = h / rows;
@@ -205,17 +233,17 @@ export class RailsGame extends GameBase {
     const hf = 170 * front.s * k, wf = 150 * front.s * k, hb = 170 * back.s * k, wb = 150 * back.s * k;
     // side faces (perspective quad from front to back)
     for (const side of [-1, 1]) {
-      ctx.fillStyle = rgba(o.hue, 0.32);
+      ctx.fillStyle = mixHex(o.hue, '#1a1240', 0.45);
       ctx.beginPath(); ctx.moveTo(front.x + side * wf / 2, front.y); ctx.lineTo(back.x + side * wb / 2, back.y); ctx.lineTo(back.x + side * wb / 2, back.y - hb); ctx.lineTo(front.x + side * wf / 2, front.y - hf); ctx.closePath(); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(30, 24, 70, 0.95)';
+    ctx.fillStyle = mixHex(o.hue, '#ffffff', 0.25);
     ctx.beginPath(); ctx.moveTo(front.x - wf / 2, front.y - hf); ctx.lineTo(back.x - wb / 2, back.y - hb); ctx.lineTo(back.x + wb / 2, back.y - hb); ctx.lineTo(front.x + wf / 2, front.y - hf); ctx.closePath(); ctx.fill();
     // front face
     const g = ctx.createLinearGradient(0, front.y - hf, 0, front.y);
-    g.addColorStop(0, '#3a2f7a'); g.addColorStop(1, '#1c1640');
+    g.addColorStop(0, o.hue); g.addColorStop(1, mixHex(o.hue, '#1a1240', 0.3));
     roundRect(ctx, front.x - wf / 2, front.y - hf, wf, hf, 10 * front.s); ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = rgba(o.hue, 0.95); ctx.lineWidth = Math.max(1.5, 3 * front.s); ctx.stroke();
-    ctx.fillStyle = rgba('#bff8ff', 0.75); ctx.fillRect(front.x - wf * 0.38, front.y - hf * 0.82, wf * 0.76, hf * 0.3);
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = Math.max(1, 2.5 * front.s); ctx.stroke();
+    ctx.fillStyle = '#fff0c2'; ctx.fillRect(front.x - wf * 0.38, front.y - hf * 0.82, wf * 0.76, hf * 0.3);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const s of [-1, 1]) { const r = 22 * front.s * k; ctx.drawImage(app.particles.spriteCanvas(o.vz ? '#ff6b6b' : '#fff3c4'), front.x + s * wf * 0.3 - r, front.y - hf * 0.22 - r, r * 2, r * 2); }
     ctx.restore();
@@ -235,54 +263,29 @@ export class RailsGame extends GameBase {
     }
     ctx.translate(x, y - (this.board > 0 ? 10 * s : 0));
     if (slide) ctx.scale(1.15, 0.55);
-    // legs (run cycle, seen from behind)
-    ctx.strokeStyle = '#2a2050'; ctx.lineCap = 'round'; ctx.lineWidth = 11 * s;
-    const swing = this.jumpT > 0 ? 0.5 : Math.sin(ph);
-    for (const side of [-1, 1]) {
-      const a = side * swing * 0.6;
-      ctx.beginPath(); ctx.moveTo(side * 8 * s, -44 * s); ctx.lineTo(side * 10 * s + Math.sin(a) * 18 * s, -22 * s + Math.abs(Math.cos(a)) * 0); ctx.lineTo(side * 9 * s + Math.sin(a) * 26 * s, -4 * s - Math.max(0, side * swing) * 10 * s); ctx.stroke();
-      ctx.fillStyle = '#ff7ad9'; ctx.beginPath(); ctx.ellipse(side * 9 * s + Math.sin(a) * 26 * s, -2 * s - Math.max(0, side * swing) * 10 * s, 9 * s, 5 * s, 0, 0, TAU); ctx.fill();
-    }
-    // hoodie body
-    const g = ctx.createLinearGradient(0, -100 * s, 0, -40 * s);
-    g.addColorStop(0, '#7ff3ff'); g.addColorStop(1, '#3a8fd9');
-    roundRect(ctx, -22 * s, -98 * s, 44 * s, 58 * s, 16 * s); ctx.fillStyle = g; ctx.fill();
-    // arms swing opposite the legs
-    ctx.strokeStyle = '#3a8fd9'; ctx.lineWidth = 10 * s;
-    for (const side of [-1, 1]) { const a = -side * swing * 0.7; ctx.beginPath(); ctx.moveTo(side * 20 * s, -88 * s); ctx.lineTo(side * 30 * s + Math.sin(a) * 10 * s, -62 * s - (this.jumpT > 0 ? 24 * s : 0)); ctx.stroke(); }
-    // head + cap (back view) + backpack
-    ctx.fillStyle = '#ffd6b8'; ctx.beginPath(); ctx.arc(0, -112 * s, 16 * s, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ff7ad9'; ctx.beginPath(); ctx.arc(0, -116 * s, 17 * s, Math.PI, TAU); ctx.fill();
-    ctx.fillRect(-6 * s, -118 * s, 12 * s, 6 * s);
-    roundRect(ctx, -15 * s, -90 * s, 30 * s, 34 * s, 8 * s); ctx.fillStyle = '#ffd36e'; ctx.fill();
+    drawRunnerArt(ctx, 0, 0, s, ph, this.jumpT > 0);
     ctx.restore();
   }
 
   drawBack(ctx) {
     if (this.state === 'intro') return;
     const W = app.W, H = app.H, t = app.t, hy = H * 0.36;
-    // night city sky + skyline glow
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, 'rgba(10, 6, 40, 0.55)'); sky.addColorStop(0.36, 'rgba(60, 20, 90, 0.4)'); sky.addColorStop(1, 'rgba(10, 6, 30, 0.6)');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5;
-    ctx.drawImage(app.particles.spriteCanvas('#ff7ad9'), W / 2 - W * 0.4, hy - H * 0.2, W * 0.8, H * 0.4); ctx.restore();
     this.drawBuildings(ctx);
     // track bed + rails + rushing sleepers
     const L = (X, z) => this.project(X, z);
     const a = L(-1.6, 1), b = L(1.6, 1), c = L(1.6, 0), d = L(-1.6, 0);
-    ctx.fillStyle = 'rgba(14, 10, 34, 0.85)';
+    ctx.fillStyle = { day: '#3d2a6b', night: '#0e0a22', xmas: '#b9cdec' }[app.themeKey];
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x + W * 0.5, H); ctx.lineTo(d.x - W * 0.5, H); ctx.closePath(); ctx.fill();
     ctx.save();
     for (let k2 = 0; k2 < 22; k2++) {
       const z = k2 / 22 - (this.road % (1 / 22));
       if (z <= 0) continue;
-      for (const X of [-1, 0, 1]) { const p0 = L(X - 0.38, z), p1 = L(X + 0.38, z); ctx.strokeStyle = rgba('#5a4a8a', 0.8 * (1 - z)); ctx.lineWidth = Math.max(1, 6 * p0.s); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
+      for (const X of [-1, 0, 1]) { const p0 = L(X - 0.38, z), p1 = L(X + 0.38, z); ctx.strokeStyle = rgba(app.themeKey === 'xmas' ? '#6f7fb0' : '#7a68b0', 0.8 * (1 - z)); ctx.lineWidth = Math.max(1, 6 * p0.s); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
     }
     ctx.globalCompositeOperation = 'lighter';
     for (const X of [-1, 0, 1]) for (const off of [-0.25, 0.25]) {
       const p0 = L(X + off, 1), pn = L(X + off, 0), kk = (H - pn.y) / Math.max(1, pn.y - p0.y);
-      ctx.strokeStyle = rgba(X === this.lane ? '#7ff3ff' : '#b69bff', X === this.lane ? 0.9 : 0.5); ctx.lineWidth = 2.5;
+      ctx.strokeStyle = rgba(X === this.lane ? (app.themeKey === 'xmas' ? '#e0394a' : '#7ff3ff') : app.themeKey === 'xmas' ? '#5d6ca3' : '#b69bff', X === this.lane ? 1 : 0.6); ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(pn.x + (pn.x - p0.x) * kk, H); ctx.stroke();
     }
     ctx.restore();
@@ -298,8 +301,7 @@ export class RailsGame extends GameBase {
         const sw = Math.abs(Math.cos(t * 4 + o.z * 20)) * 0.8 + 0.2, r = 15 * s, y = p.y - 34 * s;
         ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(app.particles.spriteCanvas('#ffd36e'), p.x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
         ctx.globalCompositeOperation = 'source-over';
-        ctx.translate(p.x, y); ctx.scale(sw, 1); ctx.fillStyle = '#ffd36e'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#fff6c4'; ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, TAU); ctx.fill();
+        drawCoin(ctx, p.x, y, r, sw);
       } else if (o.type === 'low') {
         const w = 130 * s, h = 34 * s;
         for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#ffd36e' : '#2a2050'; ctx.fillRect(p.x - w / 2 + (i * w) / 5, p.y - h - 10 * s, w / 5 + 1, h); }
@@ -315,7 +317,7 @@ export class RailsGame extends GameBase {
         const r = 24 * s, col = o.type === 'board' ? '#7ff3ff' : '#ff7ad9', y = p.y - 50 * s;
         ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(app.particles.spriteCanvas(col), p.x - r * 3, y - r * 3, r * 6, r * 6);
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, y, r, 0, TAU); ctx.stroke();
-        ctx.fillStyle = '#ffffff'; ctx.font = `800 ${Math.round(r)}px Sora, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff'; ctx.font = `800 ${Math.round(r)}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(o.type === 'board' ? '⇪' : 'U', p.x, y + 1);
       }
       ctx.restore();
@@ -338,15 +340,15 @@ export class RailsGame extends GameBase {
     ctx.beginPath(); ctx.arc(hx, hy - 14, 9, 0, TAU); ctx.fill();
     roundRect(ctx, hx - 9, hy - 3, 18, 26, 7); ctx.fill();
     ctx.restore();
-    glowText(ctx, b.state === 'calibrating' ? 'Stand still…' : ok ? 'BODY' : 'Find your face', cx, y + 12, { size: 9, font: 'Inter', weight: 700, spacing: 2, color: 'rgba(255,255,255,0.6)', blur: 0 });
+    glowText(ctx, b.state === 'calibrating' ? 'Stand still…' : ok ? 'You' : 'Find your face', cx, y - 12, { size: 14, font: 'Inter', weight: 700, blur: 0 });
   }
 
   drawFront(ctx) {
     if (this.state === 'play') {
-      const bits = [`${fmt(this.dist)} m`, `● ${this.coins}`, `×${this.mult}`];
+      const bits = [`${fmt(this.dist)} m`, `${this.coins} coins`, `×${this.mult}`];
       if (this.board > 0) bits.push(`board ${Math.ceil(this.board)}s`);
       if (this.magnet > 0) bits.push(`magnet ${Math.ceil(this.magnet)}s`);
-      glowText(ctx, bits.join('   ·   '), app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 700, spacing: 2, color: 'rgba(255,255,255,0.75)', blur: 0 });
+      this.subHud(ctx, bits.join('   ·   '));
       if (app.mode === 'camera') this.drawBodyPanel(ctx);
       if (this.body.state === 'calibrating') {
         const W = app.W, H = app.H, p = clamp(this.body.calibT / 1.2);

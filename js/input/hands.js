@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // Hand tracking → gesture vocabulary.
 // Raw MediaPipe samples arrive ~30 Hz; poses are classified per sample with
-// hysteresis + debounce, while positions are EMA-smoothed every render frame
-// so motion stays fluid at 60 FPS.
+// hysteresis + debounce; positions go through HandFilter (handfilter.js), which
+// also fills in the frames between samples so motion stays fluid at 60 FPS.
 //   pinch     thumb tip ↔ index tip, normalised by hand size
 //   open      all four fingers extended
 //   pointing  index extended, middle + ring folded (rune casting pose)
@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { mapper } from './mapper.js';
+import { HandFilter } from './handfilter.js';
 import { Smooth2, alphaFor, clamp, angleWrap } from '../core/util.js';
 
 const TIP = [4, 8, 12, 16, 20];
@@ -31,8 +32,8 @@ export function makeHand(label, source = 'camera') {
     rawCursor: { x: 0, y: 0 }, rawPalm: { x: 0, y: 0 },
     scale: 80, lastSample: 0, lostT: 1,
     poseT: { open: 0, point: 0, fist: 0, peace: 0, thumb: 0, unpinch: 0 },
-    smooth: new Smooth2(0.085, 0.022, 1600),
-    palmSmooth: new Smooth2(0.06, 0.02, 1600),
+    smooth: source === 'camera' ? new HandFilter() : new Smooth2(0.085, 0.022, 1600),
+    palmSmooth: new HandFilter({ rest: 1.6 }),
     fresh: true,
   };
 }
@@ -136,6 +137,8 @@ export class HandTracker {
       h.angle = h.rawAngle;
       for (let i = 0; i < 21; i++) { h.pts[i].x = h.raw[i].x; h.pts[i].y = h.raw[i].y; }
     }
+    h.smooth.sample(h.rawCursor.x, h.rawCursor.y, t);
+    h.palmSmooth.sample(h.rawPalm.x, h.rawPalm.y, t);
 
     if (h.pinch && !wasPinch)
       events.push({ type: 'pinchStart', hand: h.label, x: h.smooth.x, y: h.smooth.y, primary: h.primary });
@@ -155,8 +158,8 @@ export class HandTracker {
         h.pts[i].x += (h.raw[i].x - h.pts[i].x) * a;
         h.pts[i].y += (h.raw[i].y - h.pts[i].y) * a;
       }
-      h.smooth.update(h.rawCursor.x, h.rawCursor.y, dt);
-      h.palmSmooth.update(h.rawPalm.x, h.rawPalm.y, dt);
+      h.smooth.frame(t, dt);
+      h.palmSmooth.frame(t, dt);
       h.x = h.smooth.x; h.y = h.smooth.y; h.vx = h.smooth.vx; h.vy = h.smooth.vy;
       h.speed = Math.hypot(h.vx, h.vy);
       h.palmX = h.palmSmooth.x; h.palmY = h.palmSmooth.y;

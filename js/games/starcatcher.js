@@ -11,10 +11,11 @@
 // Keys: Z or ← catch left · X or → catch right · Space shield.
 // Touch / mouse: tap the left, centre or right third of the screen.
 // ---------------------------------------------------------------------------
+import { drawBasket } from './art.js';
+import { drawLumo } from './lumo.js';
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { GameBase } from './base.js';
 import { drawCue, drawKey } from '../ui/signifiers.js';
-import { glowText } from '../ui/draw.js';
 import { TAU, rand, clamp, rgba, pick } from '../core/util.js';
 
 const WINDOW = 95;         // ± px around the basket line that counts as a catch
@@ -149,7 +150,7 @@ export class StarCatcherGame extends GameBase {
     app.audio.victory();
   }
 
-  resultTitle() { return `${this.caught} STARS CAUGHT`; }
+  resultTitle() { return `${this.caught} stars caught`; }
 
   // ------------------------------------------------------------------ draw
   drawBack(ctx) {
@@ -165,9 +166,10 @@ export class StarCatcherGame extends GameBase {
       // basket
       const ready = this.items.some((i) => i.kind === 'star' && i.side === side && Math.abs(i.y - cy) < WINDOW);
       const k = this.basket[side];
-      ctx.strokeStyle = rgba(ready ? '#ffffff' : '#ffe27a', 0.35 + (ready ? 0.45 : 0) + k * 0.2); ctx.lineWidth = ready ? 3 : 1.5;
-      ctx.beginPath(); ctx.ellipse(x, cy, 62 + k * 14, 18 + k * 4, 0, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = rgba('#ffe27a', 0.12); ctx.lineWidth = 1; ctx.setLineDash([3, 8]);
+      ctx.globalCompositeOperation = 'source-over';
+      if (ready) { ctx.globalAlpha = 0.9; ctx.drawImage(app.particles.spriteCanvas('#ffe27a'), x - 120, cy - 100, 240, 200); ctx.globalAlpha = 1; }
+      drawBasket(ctx, x, cy - 6, 140, k);
+      ctx.strokeStyle = rgba('#ffffff', 0.3); ctx.lineWidth = 2; ctx.setLineDash([3, 8]);
       ctx.beginPath(); ctx.moveTo(x - 60, cy - WINDOW); ctx.lineTo(x + 60, cy - WINDOW); ctx.moveTo(x - 60, cy + WINDOW); ctx.lineTo(x + 60, cy + WINDOW); ctx.stroke();
       ctx.setLineDash([]);
       if (this.whiff[side] > 0) { ctx.strokeStyle = rgba('#8a86b8', this.whiff[side] * 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, cy, 70, 22, 0, 0, TAU); ctx.stroke(); }
@@ -177,17 +179,17 @@ export class StarCatcherGame extends GameBase {
     for (const [side, x] of [['L', ln.L], ['R', ln.R]]) {
       const ready = this.items.some((i) => i.kind === 'star' && i.side === side && Math.abs(i.y - cy) < WINDOW);
       ctx.save(); if (side === 'L') { ctx.translate(x * 2, 0); ctx.scale(-1, 1); }
-      drawCue(ctx, 'tilt', x, cy + 62, 16, t, { anim: ready, alpha: ready ? 0.95 : 0.4, glow: ready, accent: '#ffe27a' });
+      drawCue(ctx, 'tilt', x, cy + 98, 18, t, { anim: ready, alpha: ready ? 0.95 : 0.4, glow: ready, accent: '#ffe27a' });
       ctx.restore();
-      if (!cam) drawKey(ctx, side === 'L' ? 'Z' : 'X', x + 36, cy + 62, 20, { alpha: 0.6 });
+      if (!cam) drawKey(ctx, side === 'L' ? 'Z' : 'X', x + 40, cy + 98, 24, { alpha: 0.95 });
     }
     // home crystal + shield
     const hx = ln.C, hy = this.homeY;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(app.particles.spriteCanvas('#7ff3ff'), hx - 50, hy - 50, 100, 100);
-    ctx.fillStyle = rgba('#dffbff', 0.9);
-    ctx.beginPath(); ctx.moveTo(hx, hy - 22); ctx.lineTo(hx + 13, hy); ctx.lineTo(hx, hy + 22); ctx.lineTo(hx - 13, hy); ctx.closePath(); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over'; drawLumo(ctx, hx, hy, 30, { mood: this.shield > 0 ? 'wow' : 'happy', scarf: false, glow: false });
+    ctx.globalCompositeOperation = 'lighter';
     if (this.shield > 0) {
       ctx.strokeStyle = rgba('#7ff3ff', this.shield); ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(hx, hy, 60 + (1 - this.shield) * 240, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
@@ -206,10 +208,11 @@ export class StarCatcherGame extends GameBase {
         const g = it.r * (inWin ? 3.2 : 2.4);
         ctx.drawImage(app.particles.spriteCanvas(it.col), -g, -g, g * 2, g * 2);
         ctx.rotate(it.rot);
-        ctx.fillStyle = '#ffffff';
+        ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = 'round'; ctx.lineWidth = it.r * 0.35; ctx.strokeStyle = it.col;
+        ctx.fillStyle = '#fffbe6';
         ctx.beginPath();
-        for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? it.r * 0.42 : it.r; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-        ctx.closePath(); ctx.fill();
+        for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? it.r * 0.6 : it.r * 1.2; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+        ctx.closePath(); ctx.stroke(); ctx.fill();
       } else {
         // meteor: tail, rocky body, hot rim
         ctx.globalCompositeOperation = 'lighter';
@@ -218,7 +221,7 @@ export class StarCatcherGame extends GameBase {
         ctx.fillStyle = tail; ctx.beginPath(); ctx.moveTo(-it.r * 0.8, 0); ctx.lineTo(0, -110); ctx.lineTo(it.r * 0.8, 0); ctx.closePath(); ctx.fill();
         ctx.globalCompositeOperation = 'source-over';
         ctx.rotate(it.rot);
-        ctx.fillStyle = '#3a2016'; ctx.strokeStyle = '#ffb46b'; ctx.lineWidth = 2;
+        ctx.fillStyle = '#6b3b28'; ctx.strokeStyle = '#ffb46b'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
         ctx.beginPath();
         for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, r = it.r * (i % 3 ? 1 : 0.78); i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
         ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -234,7 +237,7 @@ export class StarCatcherGame extends GameBase {
   }
 
   drawFront(ctx) {
-    if (this.state === 'play' && this.combo >= 3) glowText(ctx, `★ ${this.combo} streak`, app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 600, spacing: 2, color: '#ffe27a', blur: 6 });
+    if (this.state === 'play') this.subHud(ctx, `${this.caught} caught`);
     super.drawFront(ctx);
   }
 }

@@ -12,8 +12,8 @@ import { TAU, rgba, clamp, dist, approach } from '../core/util.js';
 
 const STEPS = [
   { key: 'touch', icon: 'point', title: 'Touch the three stars', cam: 'Raise your hand and point at the screen. The light follows your finger.', mouse: 'Move the mouse. The light follows it.' },
-  { key: 'pinch', icon: 'pinch', title: 'Grab the orb', cam: 'Move onto the orb, then pinch your thumb and finger together.', mouse: 'Move onto the orb, then press and hold the mouse button.' },
-  { key: 'smile', icon: 'smile', title: 'Now smile', cam: 'Your face can cast magic too.', mouse: 'Hold the 1 key. With a camera, you simply smile.' },
+  { key: 'pinch', icon: 'pinch', title: 'Grab the ball', cam: 'Move onto the ball, then pinch your thumb and finger together.', mouse: 'Move onto the ball, then press and hold the mouse button.' },
+  { key: 'smile', icon: 'smile', title: 'Now smile', cam: 'Your face is a controller too.', mouse: 'Hold the 1 key. With a camera, you simply smile.' },
 ];
 
 export class InitiationScene {
@@ -27,7 +27,7 @@ export class InitiationScene {
   enter() {
     this.i = 0; this.done = false;
     this.card.hidden = false;
-    app.hud.hint(`<b>Esc</b> skips the tutorial`);
+    app.hud.hint('');
     this._begin();
   }
   exit() { this.card.hidden = true; }
@@ -41,7 +41,7 @@ export class InitiationScene {
   }
   _card(icon, title, text) {
     const e = this.els;
-    e.step.textContent = `STEP ${this.i + 1} OF ${STEPS.length}`;
+    e.step.textContent = `Step ${this.i + 1} of ${STEPS.length}`;
     e.icon.innerHTML = ICONS[icon]; e.title.textContent = title; e.text.textContent = text; e.alt.textContent = '';
     e.pips.innerHTML = STEPS.map((_, k) => `<i class="${k < this.i ? 'done' : k === this.i ? 'now' : ''}"></i>`).join('');
   }
@@ -60,7 +60,7 @@ export class InitiationScene {
     if (this.done) return;
     this.done = true;
     app.store.data.initiated = true; app.store.save();
-    app.hud.toast(`You're ready, ${app.store.data.profile.name}`, '✦', 2600);
+    app.hud.toast(`You're ready, ${app.store.data.profile.name}!`, '', 2600);
     app.actions.goHub();
   }
   skipAll() { this._complete(); }
@@ -148,6 +148,6 @@ export class InitiationScene {
   drawFront(ctx) {
     if (this.phase !== 'success') return;
     const a = clamp(1 - Math.abs(this.successT - 0.5) * 1.6);
-    glowText(ctx, this.i === STEPS.length - 1 ? "You're ready" : 'Nice!', app.W / 2, app.H * 0.18, { size: 36, spacing: 4, alpha: a });
+    glowText(ctx, this.i === STEPS.length - 1 ? "You're ready" : 'Nice!', app.W / 2, app.H * 0.18, { size: 56, alpha: a });
   }
 }

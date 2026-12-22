@@ -3,9 +3,10 @@
 // Celestial orbs fall along the gravity vector (tilt your head to bend it).
 // Pinch near an orb to catch it; sweep an open palm through void shards to
 // deflect them before they reach the far edge. Combos raise the tempo and the
-// tapestry's bloom. Runes help: ◯ shatters every shard (cooldown),
+// sky's bloom. Runes help: ◯ shatters every shard (cooldown),
 // △ burns a spectral lane, ꩜ inhales nearby orbs.
 // ---------------------------------------------------------------------------
+import { star } from '../fx/world.js';
 import { app } from '../core/app.js';
 import { GameBase } from './base.js';
 import { TAU, rand, pick, dist, rgba, alphaFor, angleWrap } from '../core/util.js';
@@ -143,13 +144,11 @@ export class WeaverGame extends GameBase {
     ctx.save();
     for (const o of this.objs) {
       if (o.type === 'orb') {
-        const s = o.r * 2.6 + Math.sin(t * 5 + o.ph) * 3;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(app.particles.spriteCanvas(o.col), o.x - s, o.y - s, s * 2, s * 2);
-        ctx.strokeStyle = rgba('#ffffff', 0.6); ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.7, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = rgba(o.col, 0.6);
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, t * 2 + o.ph, t * 2 + o.ph + 4); ctx.stroke();
+        const s = o.r * 2.8 + Math.sin(t * 5 + o.ph) * 3;
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.8;
+        ctx.drawImage(app.particles.spriteCanvas(o.col), o.x - s, o.y - s, s * 2, s * 2); ctx.globalAlpha = 1;
+        ctx.lineJoin = 'round'; ctx.lineWidth = o.r * 0.42; ctx.strokeStyle = ctx.fillStyle = o.col; star(ctx, o.x, o.y, o.r * 1.15, 0.52, Math.sin(t * 1.5 + o.ph) * 0.3); ctx.stroke();
+        ctx.fillStyle = '#fffbe6'; star(ctx, o.x, o.y, o.r * 0.95, 0.52, Math.sin(t * 1.5 + o.ph) * 0.3);
       } else {
         const fade = o.deflected ? Math.max(0, 1 - o.t * 0.4) : 1;
         ctx.globalCompositeOperation = 'source-over';
@@ -159,9 +158,9 @@ export class WeaverGame extends GameBase {
         ctx.beginPath();
         o.verts.forEach((v, k) => (k ? ctx.lineTo(Math.cos(v.a) * v.r, Math.sin(v.a) * v.r) : ctx.moveTo(Math.cos(v.a) * v.r, Math.sin(v.a) * v.r)));
         ctx.closePath();
-        ctx.fillStyle = 'rgba(8, 0, 20, 0.92)'; ctx.fill();
+        ctx.fillStyle = '#2a1650'; ctx.fill();
         ctx.shadowColor = '#8a3dff'; ctx.shadowBlur = 16;
-        ctx.strokeStyle = o.deflected ? 'rgba(200,170,255,0.6)' : 'rgba(170, 90, 255, 0.95)'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = o.deflected ? 'rgba(200,170,255,0.6)' : 'rgba(170, 90, 255, 0.95)'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.stroke();
         ctx.shadowBlur = 0;
         ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(o.verts[0].r * 0.6 * Math.cos(o.verts[0].a), o.verts[0].r * 0.6 * Math.sin(o.verts[0].a)); ctx.lineTo(0, 0);
@@ -175,9 +174,10 @@ export class WeaverGame extends GameBase {
       ctx.beginPath(); ctx.arc(this.vortex.x, this.vortex.y, 420, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.restore();
-    if (this.state === 'play' && this.shieldCD <= 0) {
-      ctx.save(); ctx.font = '600 9px Inter, sans-serif'; ctx.fillStyle = rgba(app.theme.accent, 0.7); ctx.textAlign = 'left';
-      ctx.fillText('◯ SHIELD READY', 24, 58); ctx.restore();
-    }
+  }
+
+  drawFront(ctx) {
+    if (this.state === 'play' && this.shieldCD <= 0) this.subHud(ctx, 'Shield ready: draw a circle');
+    super.drawFront(ctx);
   }
 }

@@ -23,6 +23,15 @@
         "value": "var(--spring)",
         "createdAt": "2026-11-25T18:30:25.460Z",
         "reason": "User brief: 'smooth spring-physics transitions between views'; --spring is the mild back-out spring token"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-22T00:41:37.439Z",
+        "reason": "Claude decided: the match is the .lights bulb animation, a literal string of twinkling Christmas lights shown only in the xmas theme; real status dots (.pill-dots) are static"
       }
     ]
   }

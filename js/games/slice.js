@@ -8,11 +8,11 @@
 // Mouse / touch: swipe the pointer quickly (no click needed).
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
-import { glowText } from '../ui/draw.js';
+import { GameBase } from './base.js';
+import { drawOrnament, drawGift, isXmas } from './art.js';
 import { TAU, rand, pick, clamp, rgba } from '../core/util.js';
 
-const FRUITS = [
+export const FRUITS = [
   { kind: 'orange', a: '#ffb347', b: '#ff7b1c', flesh: '#ffd27a' },
   { kind: 'berry', a: '#ff6b9a', b: '#d61f63', flesh: '#ffc2d6' },
   { kind: 'lime', a: '#a8ff6b', b: '#46c21f', flesh: '#e4ffc4' },
@@ -28,6 +28,43 @@ function segDist(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
   const u = clamp(((px - ax) * dx + (py - ay) * dy) / L2);
   return Math.hypot(px - (ax + dx * u), py - (ay + dy * u));
+}
+
+/** One piece of fruit (or bomb, or golden star) of radius o.r at the origin. At Christmas: baubles and presents. */
+export function drawFruitArt(ctx, o) {
+  if (isXmas() && o.kind === 'fruit') { const i = FRUITS.indexOf(o.fruit); if (i === 3) drawGift(ctx, 0, 0, o.r * 1.8, '#8a5cf0', '#ffe08a'); else drawOrnament(ctx, 0, 0, o.r, ['#ffcf66', '#ff6b7a', '#5fdc8c', '', '#6fc6ff'][i], ['#c77a10', '#b3162f', '#14803f', '', '#1b5fb0'][i], 0, i); return; }
+  const r = o.r;
+  if (o.kind === 'bomb') {
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
+    g.addColorStop(0, '#5a3d8a'); g.addColorStop(1, '#12061f');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = rgba('#b48cff', 0.8); ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-r * 0.35, -r * 0.2); ctx.lineTo(r * 0.35, r * 0.2); ctx.moveTo(r * 0.35, -r * 0.2); ctx.lineTo(-r * 0.35, r * 0.2); ctx.stroke();
+    return;
+  }
+  const a = o.kind === 'gold' ? '#fff3b0' : o.fruit.a, b = o.kind === 'gold' ? '#f2a91a' : o.fruit.b;
+  const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, a); g.addColorStop(1, b);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+  // texture per fruit
+  ctx.strokeStyle = rgba('#ffffff', 0.35); ctx.lineWidth = 1.5;
+  if (o.kind === 'gold') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU - Math.PI / 2, rr = i % 2 ? r * 0.25 : r * 0.6; i ? ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr) : ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
+    ctx.closePath(); ctx.fill();
+  } else if (o.fruit.kind === 'melon') {
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(i) * r * 0.22 + 2, r * 0.98, 0, 0, TAU); ctx.stroke(); }
+  } else if (o.fruit.kind === 'berry') {
+    ctx.fillStyle = rgba('#fff3b0', 0.8);
+    for (let i = 0; i < 9; i++) { const ang = i * 2.4, rr = r * 0.25 + (i % 3) * r * 0.2; ctx.beginPath(); ctx.ellipse(Math.cos(ang) * rr, Math.sin(ang) * rr, 1.8, 3, ang, 0, TAU); ctx.fill(); }
+  } else {
+    for (let i = 0; i < 12; i++) { const ang = (i / 12) * TAU; ctx.fillStyle = rgba('#ffffff', 0.18); ctx.beginPath(); ctx.arc(Math.cos(ang) * r * 0.6, Math.sin(ang) * r * 0.6, 1.6, 0, TAU); ctx.fill(); }
+  }
+  // leaf
+  ctx.fillStyle = '#5be37a';
+  ctx.beginPath(); ctx.ellipse(r * 0.15, -r * 1.02, r * 0.28, r * 0.12, -0.5, 0, TAU); ctx.fill();
 }
 
 export class SliceGame extends GameBase {
@@ -128,7 +165,7 @@ export class SliceGame extends GameBase {
     if (gold) {
       this.frenzy = 4; this.waveT = 0.1;
       app.audio.victory(); app.fx.flash('#ffe27a', 0.3);
-      app.fx.text(app.W / 2, app.H * 0.3, 'FRUIT FRENZY!', { color: '#ffe27a', size: 34, dur: 1.5 });
+      app.fx.text(app.W / 2, app.H * 0.3, 'Fruit party!', { color: '#ffe27a', size: 34, dur: 1.5 });
     }
   }
 
@@ -162,40 +199,7 @@ export class SliceGame extends GameBase {
   resultTitle() { return `${this.sliced} FRUIT SLICED`; }
 
   // ------------------------------------------------------------------ draw
-  drawFruit(ctx, o) {
-    const r = o.r;
-    if (o.kind === 'bomb') {
-      const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
-      g.addColorStop(0, '#5a3d8a'); g.addColorStop(1, '#12061f');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-      ctx.strokeStyle = rgba('#b48cff', 0.8); ctx.lineWidth = 2; ctx.stroke();
-      ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-r * 0.35, -r * 0.2); ctx.lineTo(r * 0.35, r * 0.2); ctx.moveTo(r * 0.35, -r * 0.2); ctx.lineTo(-r * 0.35, r * 0.2); ctx.stroke();
-      return;
-    }
-    const a = o.kind === 'gold' ? '#fff3b0' : o.fruit.a, b = o.kind === 'gold' ? '#f2a91a' : o.fruit.b;
-    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, a); g.addColorStop(1, b);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-    // texture per fruit
-    ctx.strokeStyle = rgba('#ffffff', 0.35); ctx.lineWidth = 1.5;
-    if (o.kind === 'gold') {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU - Math.PI / 2, rr = i % 2 ? r * 0.25 : r * 0.6; i ? ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr) : ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
-      ctx.closePath(); ctx.fill();
-    } else if (o.fruit.kind === 'melon') {
-      for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(i) * r * 0.22 + 2, r * 0.98, 0, 0, TAU); ctx.stroke(); }
-    } else if (o.fruit.kind === 'berry') {
-      ctx.fillStyle = rgba('#fff3b0', 0.8);
-      for (let i = 0; i < 9; i++) { const ang = i * 2.4, rr = r * 0.25 + (i % 3) * r * 0.2; ctx.beginPath(); ctx.ellipse(Math.cos(ang) * rr, Math.sin(ang) * rr, 1.8, 3, ang, 0, TAU); ctx.fill(); }
-    } else {
-      for (let i = 0; i < 12; i++) { const ang = (i / 12) * TAU; ctx.fillStyle = rgba('#ffffff', 0.18); ctx.beginPath(); ctx.arc(Math.cos(ang) * r * 0.6, Math.sin(ang) * r * 0.6, 1.6, 0, TAU); ctx.fill(); }
-    }
-    // leaf
-    ctx.fillStyle = '#5be37a';
-    ctx.beginPath(); ctx.ellipse(r * 0.15, -r * 1.02, r * 0.28, r * 0.12, -0.5, 0, TAU); ctx.fill();
-  }
+  drawFruit(ctx, o) { drawFruitArt(ctx, o); }
 
   drawBack(ctx) {
     if (this.state === 'intro') return;
@@ -242,7 +246,7 @@ export class SliceGame extends GameBase {
         }
       }
       ctx.restore();
-      if (this.frenzy > 0) glowText(ctx, `FRENZY ${this.frenzy.toFixed(1)}s`, app.W / 2, HUD_SUB_Y, { size: 12, font: 'Inter', weight: 700, spacing: 3, color: '#ffe27a', blur: 8 });
+      if (this.frenzy > 0) this.subHud(ctx, `Fruit party! ${this.frenzy.toFixed(1)} s`, '#ffe27a');
     }
     super.drawFront(ctx);
   }

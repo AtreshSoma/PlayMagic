@@ -30,14 +30,16 @@ export class UI {
     this.gazeFocus = { dwell: 0, primed: false, x: 0, y: 0 };
     this._focus = { dwell: 0, primed: false };
     this.cands = []; this._cands = []; this.focusId = null; this.snap = null;
-    this.pinches = new Map(); this.releaseTap = null; this.drag = null;
+    this.pinches = new Map(); this.releaseTap = null; this.drag = null; this.barHands = new Set();
   }
 
   begin(dt) {
     this.frame++; this.dt = dt;
     const inp = app.input;
     // magnetic focus from last frame's candidates
-    const c = inp.cursor, hand = c.source === 'hand';
+    const hand = inp.cursor.source === 'hand';
+    // a mouse or finger is exact: test the real position, not the smoothed cursor that trails it
+    const c = hand ? inp.cursor : { active: inp.cursor.active, x: inp.fb.x, y: inp.fb.y };
     let best = null, bs = Infinity;
     if (c.active) for (const k of this._cands) {
       const d = k.rect
@@ -62,7 +64,7 @@ export class UI {
     // Tap vs drag is judged on the PALM for camera hands (it stays put while the fingers close;
     // the fingertip cursor does not), with a tolerance that grows with the screen.
     this.releaseTap = null;
-    const anchor = (h) => (h && h.source === 'camera' ? { x: h.palmX, y: h.palmY } : h ? { x: h.x, y: h.y } : null);
+    const anchor = (h) => (h && h.source === 'camera' ? { x: h.palmX, y: h.palmY } : h ? { x: inp.fb.x, y: inp.fb.y } : null);
     const tapSlop = (h) => (h && h.source === 'camera' ? Math.max(44, Math.min(app.W, app.H) * 0.06) : 30);
     for (const e of inp.events) {
       if (e.type === 'pinchStart') {
@@ -71,12 +73,16 @@ export class UI {
         let focus = this.focusId;
         if (!focus && this.recentFocus && app.t - this.recentFocus.t < 0.35) focus = this.focusId = this.recentFocus.id;
         this.pinches.set(e.hand, { x0: e.x, y0: e.y, ax: a.x, ay: a.y, moved: 0, focus, t0: app.t, slop: tapSlop(h) });
+        // a press on Home or Pause belongs to that button: the game underneath never sees it
+        if (focus && focus.startsWith('bar-')) { this.barHands.add(e.hand); e.type = 'barPress'; }
       } else if (e.type === 'pinchEnd') {
         const p = this.pinches.get(e.hand);
         if (p && !e.cancel && p.moved < p.slop && app.t - p.t0 < 1.5) this.releaseTap = { focus: p.focus, used: false };
         this.pinches.delete(e.hand);
-      }
+        if (this.barHands.has(e.hand)) e.type = 'barRelease';
+      } else if (e.type === 'palmOpen' && this.barHands.has(e.hand)) e.type = 'barRelease';
     }
+    for (const l of this.barHands) if (!inp.allHands().some((h) => h.label === l && h.pinch)) this.barHands.delete(l);
     this.drag = null;
     for (const [label, p] of this.pinches) {
       const h = inp.allHands().find((x) => x.label === label);

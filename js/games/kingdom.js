@@ -14,11 +14,13 @@
 //   keys    ← → (A / D) run · ↑ / W / Space jump · P spark
 //   mouse   hold the button on either side of Lumo to run that way · click jumps
 // ---------------------------------------------------------------------------
+import { touching } from '../ui/hud.js';
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { GameBase, HUD_Y } from './base.js';
 import { drawLumo } from './lumo.js';
-import { glowText, roundRect } from '../ui/draw.js';
-import { TAU, rand, pick, clamp, rgba, approach } from '../core/util.js';
+import { drawCoin } from './art.js';
+import { roundRect } from '../ui/draw.js';
+import { TAU, rand, pick, clamp, approach } from '../core/util.js';
 
 const ROWS = 14;
 const AIR = 0, GROUND = 1, BRICK = 2, CRYSTAL = 3, USED = 4, TOWER = 5, CLOUD = 6;
@@ -70,26 +72,25 @@ function generate(level) {
 // ------------------------------------------------------------------ tile art (pre-rendered per tile size)
 const tileArt = new Map();
 function tileSprite(type, T, top) {
-  const key = `${type}|${top ? 1 : 0}|${T | 0}|${app.dpr}`;
+  const key = `${type}|${top ? 1 : 0}|${T | 0}|${app.dpr}|${app.themeKey}`;
   let c = tileArt.get(key);
   if (c) return c;
   const d = app.dpr || 1; c = document.createElement('canvas');
   c.width = c.height = Math.ceil(T * d) + 2;
   const x = c.getContext('2d'); x.scale(d, d);
   if (type === GROUND) {
-    const g = x.createLinearGradient(0, 0, 0, T); g.addColorStop(0, '#5a3d8a'); g.addColorStop(1, '#2a1a4e');
-    x.fillStyle = g; x.fillRect(0, 0, T, T);
-    x.strokeStyle = 'rgba(160,255,230,0.25)'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(T * 0.2, T * 0.4); x.lineTo(T * 0.35, T * 0.7); x.lineTo(T * 0.3, T); x.stroke();
+    const night = app.themeKey === 'night', snow = app.themeKey === 'xmas';
+    const g = x.createLinearGradient(0, 0, 0, T); g.addColorStop(0, night ? '#5b4470' : snow ? '#6b5a7e' : '#a8693f'); g.addColorStop(1, night ? '#4c3862' : snow ? '#5c4c70' : '#965a34');
+    x.fillStyle = g; x.fillRect(0, 0, T + 3, T + 3);
+    x.fillStyle = 'rgba(255,255,255,.09)'; for (const [a, b, r] of [[0.25, 0.62, 0.08], [0.7, 0.8, 0.1], [0.62, 0.52, 0.05]]) { x.beginPath(); x.ellipse(a * T, b * T, r * T, r * T * 0.7, 0, 0, TAU); x.fill(); }
     if (top) {
-      const gr = x.createLinearGradient(0, 0, 0, T * 0.35); gr.addColorStop(0, '#9dffcf'); gr.addColorStop(1, '#2fae94');
-      x.fillStyle = gr; x.beginPath(); x.moveTo(0, 0); x.lineTo(T, 0); x.lineTo(T, T * 0.28);
-      for (let i = 4; i >= 0; i--) x.lineTo((i / 4) * T, T * (0.28 + (i % 2) * 0.1));
-      x.closePath(); x.fill();
+      x.fillStyle = night ? '#2f9a78' : snow ? '#c9ddf5' : '#3fae5b'; x.fillRect(0, 0, T + 3, T * 0.26);
+      for (let i = 0; i < 3; i++) { x.beginPath(); x.arc((i + 0.5) * T / 3, T * 0.26, T / 6, 0, Math.PI); x.fill(); }
+      x.fillStyle = night ? '#4fd1a0' : snow ? '#ffffff' : '#6fdc7f'; x.fillRect(0, 0, T + 3, T * 0.17);
     }
   } else if (type === BRICK) {
-    x.fillStyle = '#b06bd9'; x.fillRect(0, 0, T, T);
-    x.strokeStyle = '#6a2f8f'; x.lineWidth = 2;
+    x.fillStyle = app.themeKey === 'xmas' ? '#c64a4f' : '#c9794a'; x.fillRect(0, 0, T, T);
+    x.strokeStyle = app.themeKey === 'xmas' ? '#8f2833' : '#8f4f2b'; x.lineWidth = 2;
     x.strokeRect(1, 1, T - 2, T - 2); x.beginPath(); x.moveTo(0, T / 2); x.lineTo(T, T / 2); x.moveTo(T / 2, 0); x.lineTo(T / 2, T / 2); x.moveTo(T / 4, T / 2); x.lineTo(T / 4, T); x.moveTo(T * 0.75, T / 2); x.lineTo(T * 0.75, T); x.stroke();
     x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(3, 3, T - 6, 3);
   } else if (type === CRYSTAL || type === USED) {
@@ -122,6 +123,7 @@ function tileSprite(type, T, top) {
 export class KingdomGame extends GameBase {
   constructor() {
     super('kingdom', 'Sky Kingdom');
+    this.pad = { left: ['left', 'right'], right: ['spark', 'jump'], has: (k) => k !== 'spark' || this.p.wand }; // finger buttons (js/ui/touchpad.js)
     this.duration = Infinity; this.maxLives = 3;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'steer', key: '← →' }, { cue: 'flick', key: '↑ / Space' }, { cue: 'peace', key: 'P' }];
@@ -162,11 +164,11 @@ export class KingdomGame extends GameBase {
     if (!dir) {
       const kd = (fb.held('ArrowRight') || fb.held('KeyD') ? 1 : 0) - (fb.held('ArrowLeft') || fb.held('KeyA') ? 1 : 0);
       if (kd) dir = kd;
-      else if (fb.down && inp.mouseHand.present) { const px = this.p.x * this.T - this.camX; dir = Math.abs(inp.mouseHand.x - px) > 40 ? Math.sign(inp.mouseHand.x - px) : 0; }
+      else if (fb.down && inp.mouseHand.present && !touching()) { const px = this.p.x * this.T - this.camX; dir = Math.abs(inp.mouseHand.x - px) > 40 ? Math.sign(inp.mouseHand.x - px) : 0; }
       else if (!cam && inp.face.present && Math.abs(inp.vals.tilt) > 0.2) dir = Math.sign(inp.vals.tilt);
     }
     for (const e of inp.events) {
-      if (e.type === 'pinchStart' || e.type === 'nod' || (e.type === 'swipe' && e.dir === 'up') || (e.type === 'blink' && e.key)) jump = true;
+      if ((e.type === 'pinchStart' && !touching()) || e.type === 'nod' || (e.type === 'swipe' && e.dir === 'up') || (e.type === 'blink' && e.key)) jump = true;
       if (e.type === 'peace') spark = true;
     }
     this.camHand = cam ? clamp((cam.palmX - W / 2) / (W * 0.22), -1.3, 1.3) : null;
@@ -332,7 +334,7 @@ export class KingdomGame extends GameBase {
       const bonus = Math.ceil(this.levelTime) * 5 + 500;
       this.score += bonus; this.hit();
       app.audio.victory(); app.fx.flash('#ffe27a', 0.35);
-      app.fx.text(app.W / 2, app.H * 0.32, `WORLD ${this.level + 1} CLEAR!`, { color: '#ffe27a', size: 40, dur: 2.5 });
+      app.fx.text(app.W / 2, app.H * 0.32, `World ${this.level + 1} complete!`, { color: '#ffe27a', size: 40, dur: 2.5 });
       app.fx.text(app.W / 2, app.H * 0.32 + 44, `+${bonus} time bonus`, { color: '#ffffff', size: 18, font: 'Inter', dur: 2.5 });
     }
     // camera follows with look-ahead
@@ -340,45 +342,19 @@ export class KingdomGame extends GameBase {
     this.camX = approach(this.camX, target, dt, 0.18);
   }
 
-  resultTitle() { return `REACHED WORLD ${this.level + 1} · ${this.coinsGot} COINS`; }
+  resultTitle() { return `World ${this.level + 1}, ${this.coinsGot} coins`; }
 
   // ------------------------------------------------------------------ draw
-  drawBackdrop(ctx) {
-    const W = app.W, H = app.H, t = app.t, cx = this.camX;
-    // soft sky tint so platforms read clearly over the tapestry
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, 'rgba(40, 30, 110, 0.35)'); g.addColorStop(1, 'rgba(255, 140, 200, 0.18)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // big friendly moon
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const mx = W * 0.78 - cx * 0.03, my = H * 0.2;
-    ctx.globalAlpha = 0.5; ctx.drawImage(app.particles.spriteCanvas('#fff3c4'), mx - 160, my - 160, 320, 320); ctx.restore();
-    ctx.fillStyle = '#fff6dc'; ctx.beginPath(); ctx.arc(mx, my, 46, 0, TAU); ctx.fill();
-    // far mountains (parallax 0.15) and floating castles (0.35)
-    ctx.fillStyle = 'rgba(70, 50, 140, 0.6)';
-    ctx.beginPath(); ctx.moveTo(0, H);
-    for (let x = 0; x <= W + 40; x += 40) { const wx = x + cx * 0.15; ctx.lineTo(x, H * 0.62 - Math.abs(Math.sin(wx * 0.004)) * H * 0.2 - Math.sin(wx * 0.011) * 20); }
-    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
-    for (let k = 0; k < 4; k++) {
-      const base = k * 900, x = ((base - cx * 0.35) % (W + 600) + W + 600) % (W + 600) - 300, y = H * (0.28 + (k % 2) * 0.1) + Math.sin(t + k) * 6;
-      ctx.fillStyle = 'rgba(200, 180, 255, 0.35)';
-      ctx.beginPath(); ctx.ellipse(x, y + 24, 90, 22, 0, 0, TAU); ctx.fill();
-      ctx.fillRect(x - 40, y - 30, 80, 50); ctx.fillRect(x - 55, y - 55, 22, 75); ctx.fillRect(x + 33, y - 55, 22, 75);
-      ctx.beginPath(); ctx.moveTo(x - 60, y - 55); ctx.lineTo(x - 44, y - 82); ctx.lineTo(x - 28, y - 55); ctx.moveTo(x + 28, y - 55); ctx.lineTo(x + 44, y - 82); ctx.lineTo(x + 60, y - 55); ctx.fill();
-    }
-  }
-
   drawBack(ctx) {
     if (this.state === 'intro' || !this.L) return;
     const T = this.T, L = this.L, cx = this.camX, W = app.W, t = app.t;
-    this.drawBackdrop(ctx);
     const c0 = Math.max(0, Math.floor(cx / T) - 1), c1 = Math.min(L.Wt - 1, Math.ceil((cx + W) / T) + 1);
     for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) {
       const v = L.grid[y * L.Wt + x];
       if (!v) continue;
       const above = y > 0 ? L.grid[(y - 1) * L.Wt + x] : AIR;
       const pop = this.pops.find((pp) => pp.x === x && pp.y === y), lift = pop ? Math.sin((pop.t / 0.25) * Math.PI) * T * 0.25 : 0;
-      ctx.drawImage(tileSprite(v, T, !SOLID.has(above) || above === CLOUD), x * T - cx, y * T - lift, T + 1, T + 1);
+      ctx.drawImage(tileSprite(v, T, !SOLID.has(above) || above === CLOUD), x * T - cx, y * T - lift, T + 1.5, T + 1.5);
       if (v === CRYSTAL) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.2 * Math.sin(t * 4 + x); ctx.drawImage(app.particles.spriteCanvas('#ffe27a'), x * T - cx - T * 0.4, y * T - T * 0.4 - lift, T * 1.8, T * 1.8); ctx.restore(); }
     }
     for (const m of L.movers) for (let i = 0; i < m.w; i++) ctx.drawImage(tileSprite(CLOUD, T, true), (m.x + i) * T - cx, m.y * T, T + 1, T + 1);
@@ -396,12 +372,7 @@ export class KingdomGame extends GameBase {
       if (c.got) continue;
       const x = c.x * T - cx, y = c.y * T + Math.sin(t * 3 + c.x) * 3;
       if (x < -T || x > W + T) continue;
-      const sw = Math.abs(Math.cos(t * 3 + c.x)) * 0.8 + 0.2;
-      ctx.save(); ctx.translate(x, y); ctx.scale(sw, 1);
-      ctx.fillStyle = '#ffd36e'; ctx.beginPath(); ctx.arc(0, 0, T * 0.28, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#fff6c4'; ctx.beginPath();
-      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? T * 0.08 : T * 0.18; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-      ctx.closePath(); ctx.fill(); ctx.restore();
+      drawCoin(ctx, x, y, T * 0.28, Math.cos(t * 3 + c.x));
     }
     // items
     for (const it of this.items) {
@@ -452,12 +423,12 @@ export class KingdomGame extends GameBase {
 
   drawFront(ctx) {
     if (this.state === 'play' && this.L) {
-      glowText(ctx, `WORLD ${this.level + 1}   ·   ★ ${this.coinsGot}   ·   ${Math.max(0, Math.ceil(this.levelTime))}s`, app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 700, spacing: 2, color: 'rgba(255,255,255,0.75)', blur: 0 });
+      this.subHud(ctx, `World ${this.level + 1}   ·   ★ ${this.coinsGot}   ·   ${Math.max(0, Math.ceil(this.levelTime))} s`);
       // progress to the gate
-      const w = Math.min(320, app.W * 0.4), x0 = app.W / 2 - w / 2, y = HUD_SUB_Y + 18, k = clamp(this.p.x / this.L.goal);
-      ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
-      ctx.strokeStyle = this.accent; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w * k, y); ctx.stroke();
+      const w = Math.min(260, app.W * 0.3), x0 = app.W / 2 - w / 2, y = HUD_Y + 34, k = clamp(this.p.x / this.L.goal);
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(10,14,50,.35)'; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w * k, y); ctx.stroke();
       ctx.restore();
       // air-joystick ring: shows the hand's lean so the control is self-explaining
       if (this.camHand !== null && this.camHand !== undefined) {

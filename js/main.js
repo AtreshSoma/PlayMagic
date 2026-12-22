@@ -1,31 +1,30 @@
 // ===========================================================================
-// AETHERIA · The Living Tapestry — bootstrap & main loop
+// PlayMagic: start-up and main loop
 //
 // Frame order:
 //   vision.tick → input.update (hands, face, mouse, gesture classifier)
 //   → ui.begin → mood/audio → global feedback + gesture fx
-//   → overlays → scene → particles/effects → widgets (dock, pill, snapshot)
-//   → render: tapestry (WebGL) → mirror (video) → fx canvas (everything else)
+//   → overlays → scene → particles/effects → widgets (game bar, pill, snapshot)
+//   → render: world (scenery) → mirror (video) → fx canvas (everything else)
+//     (skipped while Home covers them) → pointer canvas (scene change, snow, hand)
 //   → snapshot capture (same task as rendering)
 // ===========================================================================
 import { app } from './core/app.js';
 import { store } from './core/store.js';
-import { THEMES, THEME_ORDER, INTENSITIES, MIRROR_MODES } from './core/themes.js';
-import { txt, rand } from './core/util.js';
+import { THEMES, THEME_ORDER, INTENSITIES, MIRROR_MODES, seasonalTheme } from './core/themes.js';
+import { rand } from './core/util.js';
 import { Input } from './input/input.js';
 import { Vision } from './input/vision.js';
 import { Mood } from './input/mood.js';
 import { AudioEngine } from './audio/audio.js';
 import { Particles } from './fx/particles.js';
 import { Effects } from './fx/effects.js';
-import { Tapestry } from './fx/tapestry.js';
+import { World } from './fx/world.js';
 import { Mirror } from './fx/mirror.js';
 import { Feedback } from './fx/feedback.js';
-import { Starfield } from './fx/starfield.js';
 import { UI } from './ui/ui.js';
 import { Hud } from './ui/hud.js';
 import { Reticle } from './ui/reticle.js';
-import { Astrolabe } from './ui/astrolabe.js';
 import { Grimoire } from './ui/grimoire.js';
 import { Settings } from './ui/settings.js';
 import { Hall } from './ui/hall.js';
@@ -36,12 +35,14 @@ import { InitiationScene } from './scenes/initiation.js';
 import { HubScene } from './scenes/hub.js';
 import { REGISTRY } from './games/registry.js';
 import { GestureFx } from './fx/gesturefx.js';
-import { BackButton } from './ui/back.js';
-import { Dock } from './ui/dock.js';
+import { GameBar } from './ui/back.js';
+import { TouchPad } from './ui/touchpad.js';
+import { Pause } from './ui/pause.js';
 import { GesturePill } from './ui/pill.js';
 import { Snapshots } from './ui/snapshot.js';
 import { Help } from './ui/help.js';
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = (id) => document.getElementById(id);
 /** Route of the self-contained kids' portal (see wonderland/README.md). */
 const KIDS_REALM_URL = 'wonderland/';
@@ -50,14 +51,11 @@ const fx = fxCanvas.getContext('2d');
 // The pointer (hand / mouse cursor, hover light, tips) sits above the HTML layer so it is never hidden behind Home or a panel.
 const ptrCanvas = $('pointer');
 const ptrCtx = ptrCanvas.getContext('2d');
-let feedback, gestureFx, starfield, intro, calibration, initiation, hall, snapshots;
+let feedback, gestureFx, intro, hub, calibration, initiation, hall, snapshots;
 
 function applyThemeCss() {
-  const r = document.documentElement.style, th = app.theme;
-  r.setProperty('--accent', th.accent);
-  r.setProperty('--accent2', th.accent2);
-  r.setProperty('--deep', th.shader[0]);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', th.shader[0]);
+  document.documentElement.dataset.theme = app.themeKey;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', { day: '#f5f5f7', night: '#000000', xmas: '#0b2a22' }[app.themeKey]);
 }
 
 // ------------------------------------------------------------------ actions
@@ -68,14 +66,14 @@ const actions = {
     app.audio.setVolume(store.data.settings.volume);
     app.audio.setMuted(store.data.settings.muted);
     const days = store.touchStreak();
-    if (!store.persistent) app.hud.toast('This window cannot remember progress (storage is blocked)', '☾', 4000);
+    if (!store.persistent) app.hud.toast('This window cannot save your stars (storage is blocked)', '', 4000);
     if (useCamera && await actions.startCamera((s) => intro.setStatus(s))) {
-      app.hud.toast(days > 1 ? `The mirror is awake · ${days}-day streak` : 'The mirror is awake', '◉', 2600);
+      app.hud.toast(days > 1 ? `Camera on. ${days} days in a row!` : 'Camera on. Give a wave!', '', 2600);
       actions.afterCalibration();
       return;
     }
     app.mode = 'fallback';
-    app.dock.sync();
+    actions.syncUi();
     actions.afterCalibration();
   },
   /** Opens the camera + vision models. Resolves true on success; on failure explains why and stays in mouse mode. */
@@ -89,59 +87,59 @@ const actions = {
       app.vision = vision; app.mode = 'camera'; app.mirror.active = true;
       return true;
     } catch (err) {
-      console.warn('[Aetheria] vision unavailable:', err);
+      console.warn('[PlayMagic] vision unavailable:', err);
       vision.stop();
-      app.hud.toast(err.message || 'The mirror could not open. Mouse and keys will carry your magic.', '☾', 7000);
+      app.hud.toast(err.message || 'The camera could not start. You can still play with a mouse, keys or touch.', '', 7000);
       return false;
     } finally {
       actions.camBusy = false;
-      app.dock.sync();
+      actions.syncUi();
     }
   },
-  /** Dock toggle: camera off → everything keeps working with mouse, keys and touch. */
+  syncUi() { hub?.syncUi(); },
+  /** Camera button: camera off → everything keeps working with mouse, keys and touch. */
   async toggleCamera() {
     if (app.mode === 'camera') {
       app.vision?.stop(); app.vision = null;
       app.mode = 'fallback'; app.mirror.active = false;
-      app.hud.toast('Camera off · mouse, keys and touch still work', '◌', 2400);
+      app.hud.toast('Camera off. Mouse, keys and touch still work.', '', 2400);
     } else {
-      app.hud.toast('Opening the camera…', '◉', 6000);
-      if (await actions.startCamera((s) => app.hud.toast(s, '◉', 6000))) app.hud.toast('Camera on · hands and face are live', '◉', 2400);
+      app.hud.toast('Starting the camera…', '', 6000);
+      if (await actions.startCamera((s) => app.hud.toast(s, '', 6000))) app.hud.toast('Camera on. Give a wave!', '', 2400);
     }
-    app.dock.sync();
+    actions.syncUi();
   },
   afterCalibration(then) { app.scenes.go(then || (store.data.initiated ? 'hub' : 'initiation')); },
 
   setTheme(key, quiet = false) {
     if (!THEMES[key]) return;
     app.themeKey = key; app.theme = THEMES[key];
-    app.tapestry.setTheme(app.theme);
     store.setting('theme', key);
     applyThemeCss();
-    if (quiet) return;
-    app.hud.toast(app.theme.name, txt(app.theme.glyph));
-    app.audio.whoosh(1);
-    app.tapestry.ripple(app.W / 2, app.H / 2);
+    hub.syncTheme(); intro.syncTheme();
+    app.audio.setSeason(key); app.audio.whoosh(1);
+    if (quiet || app.scenes.name === 'hub' || app.overlays.active) return;
+    app.hud.toast(app.theme.name);
     for (let i = 0; i < 90; i++) app.particles.spawn(rand(app.W), app.H + 10, rand(-30, 30), rand(-500, -180), rand(1, 2.2), rand(1.5, 4), app.theme.particles[i % 4], app.theme.kind, 0.2, 0.975, 1);
   },
   cycleTheme(d) { const i = THEME_ORDER.indexOf(app.themeKey); actions.setTheme(THEME_ORDER[(i + d + THEME_ORDER.length) % THEME_ORDER.length]); },
   setIntensity(i) {
     app.intensity = INTENSITIES[i].mult;
     store.setting('intensity', i);
-    app.hud.toast(`${INTENSITIES[i].label} intensity`, '✧');
+    if (app.overlays.active !== 'settings') app.hud.toast(`Effects: ${INTENSITIES[i].label.toLowerCase()}`);
   },
   cycleMirror() {
     const i = MIRROR_MODES.findIndex((m) => m.key === app.mirror.mode), m = MIRROR_MODES[(i + 1) % MIRROR_MODES.length];
     app.mirror.setMode(m.key);
     store.setting('mirror', m.key);
-    app.hud.toast(m.label + (app.mode === 'camera' ? '' : ' · shows once the camera is on'), m.glyph);
+    app.hud.toast(`Your picture: ${m.label.toLowerCase()}`);
     app.audio.whoosh(-1);
   },
   toggleMute() {
     app.audio.setMuted(!app.audio.muted);
     store.setting('muted', app.audio.muted);
-    app.hud.toast(app.audio.muted ? 'Silence' : 'Sound restored', app.audio.muted ? '∅' : '♪', 1200);
-    app.dock?.sync();
+    app.hud.toast(app.audio.muted ? 'Sound off' : 'Sound on', '', 1200);
+    actions.syncUi();
   },
   toggleGrimoire() { app.overlays.toggle('grimoire'); },
   toggleHall() { app.overlays.toggle('hall'); },
@@ -166,6 +164,7 @@ const actions = {
     if (n === 'intro') return;
     if (n === 'calibration') return calibration.finish(true);
     if (n === 'initiation') return initiation.skipAll();
+    if (app.scenes.current.isGame && app.scenes.current.state === 'play') return app.overlays.open('pause');
     if (n !== 'hub') actions.goHub();
   },
 };
@@ -185,7 +184,7 @@ function applyQuality(level, announce = false) {
   const q = QUALITY[level];
   app.qualityScale = q.tap; app.fxScale = q.fx; app.qualityName = q.name;
   resize();
-  if (announce) app.hud?.toast(`Visual quality: ${q.name}`, '◐', 1600);
+  if (announce && app.overlays?.active !== 'settings') app.hud?.toast(`Picture quality: ${q.name}`, '', 1600);
 }
 function govern(dtMs) {
   const mode = store.data.settings.quality || 'auto';
@@ -208,7 +207,7 @@ function resize() {
   app.dpr = Math.min(window.devicePixelRatio || 1, QUALITY[governor.level].dpr);
   fxCanvas.width = Math.round(app.W * app.dpr); fxCanvas.height = Math.round(app.H * app.dpr);
   ptrCanvas.width = fxCanvas.width; ptrCanvas.height = fxCanvas.height;
-  app.tapestry.resize(app.W, app.H);
+  app.world.resize(app.W, app.H);
   app.mirror.resize(app.W, app.H);
 }
 
@@ -216,7 +215,7 @@ function boot() {
   store.load();
   app.store = store;
   const s = store.data.settings;
-  app.themeKey = THEMES[s.theme] ? s.theme : 'astral';
+  app.themeKey = THEMES[s.theme] ? s.theme : seasonalTheme();
   app.theme = THEMES[app.themeKey];
   app.intensity = INTENSITIES[s.intensity]?.mult ?? 1;
 
@@ -226,20 +225,17 @@ function boot() {
   app.audio.volume = s.volume; app.audio.muted = s.muted;
   app.particles = new Particles();
   app.fx = new Effects();
-  app.tapestry = new Tapestry($('tapestry'));
-  app.tapestry.setTheme(app.theme, true);
+  app.world = new World($('world'));
   app.mirror = new Mirror($('cam'), $('mirror'));
   app.mirror.setMode(MIRROR_MODES.some((m) => m.key === s.mirror) ? s.mirror : 'ethereal');
   app.mood = new Mood();
   app.hud = new Hud();
   app.reticle = new Reticle();
-  app.astrolabe = new Astrolabe();
   app.actions = actions;
   feedback = new Feedback();
   gestureFx = new GestureFx();
-  starfield = new Starfield();
-  app.dock = new Dock();
-  app.back = new BackButton();
+  app.bar = new GameBar();
+  app.touchpad = new TouchPad();
   app.pill = new GesturePill();
   snapshots = new Snapshots();
 
@@ -249,23 +245,42 @@ function boot() {
   app.overlays.register('hall', hall);
   app.overlays.register('settings', new Settings());
   app.overlays.register('help', new Help());
+  app.overlays.register('pause', new Pause());
 
   app.scenes = new SceneManager();
-  intro = new IntroScene(); calibration = new CalibrationScene(); initiation = new InitiationScene();
+  intro = new IntroScene(); calibration = new CalibrationScene(); initiation = new InitiationScene(); hub = new HubScene();
   app.scenes.register('intro', intro);
   app.scenes.register('calibration', calibration);
   app.scenes.register('initiation', initiation);
-  app.scenes.register('hub', new HubScene());
+  app.scenes.register('hub', hub);
   for (const g of REGISTRY) app.scenes.register(g.id, g.create());
 
-  window.aetheria = app; // handy for debugging from the devtools console
+  window.playmagic = app; // handy for debugging from the devtools console
   applyThemeCss();
   const qm = s.quality || 'auto';
   applyQuality(qm === 'saver' ? 2 : 0);
   window.addEventListener('resize', resize);
+  // Leaving the tab mid-game pauses it.
+  document.addEventListener('visibilitychange', () => { const sc = app.scenes.current; if (document.hidden && sc?.isGame && sc.state === 'play' && !app.overlays.active) app.overlays.open('pause'); });
+  app.audio.setSeason(app.themeKey);
   app.scenes.go('intro', {}, { instant: true });
   last = performance.now();
   requestAnimationFrame(frame);
+}
+
+/** A light snowfall over the Christmas Home page. */
+const flakes = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), p: Math.random() * 7 }));
+function snowfall(g, dt, W, H) {
+  g.fillStyle = '#fff';
+  for (const f of flakes) { f.y += dt * (0.03 + f.z * 0.05); f.x += Math.sin(app.t * 0.7 + f.p) * dt * 0.01; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } g.globalAlpha = 0.25 + f.z * 0.4; g.beginPath(); g.arc(f.x * W, f.y * H, 1 + f.z * 2, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+}
+
+/** A soft shade along the top of every game keeps white scores readable over clouds and snow. */
+function topShade(g, W) {
+  const s = g.createLinearGradient(0, 0, 0, 120);
+  s.addColorStop(0, 'rgba(12,18,60,.5)'); s.addColorStop(0.55, 'rgba(12,18,60,.32)'); s.addColorStop(1, 'rgba(12,18,60,0)');
+  g.fillStyle = s; g.fillRect(-20, -20, W + 40, 140);
 }
 
 // ------------------------------------------------------------------ loop
@@ -291,41 +306,37 @@ function frame(now) {
   app.particles.update(dt * app.timeScale);
   app.fx.update(dt);
   app.reticle.update(dt);
-  app.astrolabe.update(dt);
   app.hud.update(dt);
-  app.dock.update(dt);
-  app.back.update(dt);
+  app.bar.update(dt);
+  app.touchpad.update();
   app.pill.update(dt);
   snapshots.update(dt);
 
   // --- render
   const inp = app.input, W = app.W, H = app.H;
-  const ptr = inp.cursor.active ? inp.cursor : inp.gaze.valid ? inp.gaze : { x: W / 2, y: H / 2 };
-  app.tapestry.render(dt, {
-    flow: app.mood.flow * (1 + app.bloom * 0.7),
-    bright: app.mood.bright * (1 + app.brightBoost * 0.55),
-    mood: app.mood.color, ptrX: ptr.x, ptrY: ptr.y, bloom: app.bloom, zoom: app.zoom,
-  });
-  app.mirror.render(dt);
-
-  fx.setTransform(app.dpr, 0, 0, app.dpr, 0, 0);
-  fx.clearRect(0, 0, W, H);
-  fx.save();
-  if (app.fx.shake > 0) fx.translate(rand(-1, 1) * app.fx.shake * 9, rand(-1, 1) * app.fx.shake * 9);
-  starfield.draw(fx, app.scenes.name === 'hub');
-  app.mirror.drawAura(fx);
-  app.scenes.drawBack(fx);
-  app.particles.draw(fx);
-  app.fx.draw(fx);
-  gestureFx.draw(fx);
-  app.mirror.drawHands(fx, inp.hands);
-  app.scenes.drawFront(fx);
-  fx.restore();
-  app.fx.drawFlash(fx);
-  app.overlays.draw(fx);
-  app.scenes.drawTransition(fx);
+  if (!app.scenes.current.solid) {
+    app.world.render(dt);
+    app.mirror.render(dt);
+    fx.setTransform(app.dpr, 0, 0, app.dpr, 0, 0);
+    fx.clearRect(0, 0, W, H);
+    fx.save();
+    if (app.fx.shake > 0 && !calm.matches) fx.translate(rand(-1, 1) * app.fx.shake * 9, rand(-1, 1) * app.fx.shake * 9);
+    app.mirror.drawAura(fx);
+    if (app.scenes.current.isGame) topShade(fx, W);
+    app.scenes.drawBack(fx);
+    app.particles.draw(fx);
+    app.fx.draw(fx);
+    gestureFx.draw(fx);
+    app.mirror.drawHands(fx, inp.hands);
+    app.scenes.drawFront(fx);
+    fx.restore();
+    app.fx.drawFlash(fx);
+    app.overlays.draw(fx);
+  }
   ptrCtx.setTransform(app.dpr, 0, 0, app.dpr, 0, 0);
   ptrCtx.clearRect(0, 0, W, H);
+  if (app.scenes.current.solid && app.themeKey === 'xmas' && !app.overlays.active && !calm.matches) snowfall(ptrCtx, dt, W, H);
+  app.scenes.drawTransition(ptrCtx);
   app.reticle.draw(ptrCtx);
 
   if (app.snapshotPending) { app.snapshotPending = false; snapshots.capture(); }
@@ -336,7 +347,7 @@ function fatal(err) {
   console.error(err);
   const b = $('boot');
   b.hidden = false;
-  b.innerHTML = `<h1>The tapestry could not be woven</h1><p>${String(err && err.message || err)}</p><p>Try a current Chrome, Edge, Firefox or Safari, served from <code>http://localhost</code>.</p>`;
+  b.innerHTML = `<h1>PlayMagic could not start</h1><p>${String(err && err.message || err)}</p><p>Try a current Chrome, Edge, Firefox or Safari, served from <code>http://localhost</code>.</p>`;
 }
 
 if (location.protocol !== 'file:') {

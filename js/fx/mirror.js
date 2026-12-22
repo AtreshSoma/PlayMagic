@@ -3,7 +3,7 @@
 //   Full Mirror      live camera, softly tinted
 //   Ethereal Outline ghostly grayscale feed + luminous Sobel-edge aura that is
 //                    weighted around your body, plus a constellation face mesh
-//   Pure Void        nothing of you, only the tapestry
+//   Pure Void        nothing of you, only the scenery
 // Also draws the luminous hand skeletons with pinch-tension filaments.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
@@ -171,7 +171,7 @@ export class Mirror {
         if (h.pinch) { const s = 16 + Math.sin(app.t * 20) * 3; ctx.drawImage(spr2, (ax + bx) / 2 - s, (ay + by) / 2 - s, s * 2, s * 2); }
       }
       // pose label near the wrist
-      const pose = h.pinch ? 'PINCH' : h.fist ? 'FIST' : h.pointing ? 'POINT' : h.open ? 'PALM' : '';
+      const pose = h.pinch ? 'Pinch' : h.fist ? 'Fist' : h.pointing ? 'Point' : h.open ? 'Open hand' : '';
       if (pose) {
         ctx.globalAlpha = 0.75; ctx.globalCompositeOperation = 'source-over';
         ctx.font = '600 9px Inter, sans-serif'; ctx.textAlign = 'center';

@@ -196,8 +196,8 @@ export class OrchestraGame extends GameBase {
     const k = (c.notes[0] - 38) / 14;
     for (let w = 0; w < 4; w++) {
       const base = H * (0.34 + w * 0.11), hue = (c.hue + w * 22) % 360;
-      ctx.strokeStyle = `hsla(${hue}, 95%, 70%, ${0.16 + this.swell * 0.25 + this.pulseAmp * 0.15})`;
-      ctx.lineWidth = 1.5 + this.swell * 2.5;
+      ctx.strokeStyle = `hsla(${hue}, 95%, 70%, ${0.55 + this.swell * 0.3 + this.pulseAmp * 0.15})`;
+      ctx.lineWidth = 5 + this.swell * 6; ctx.lineCap = 'round';
       ctx.beginPath();
       for (let i = 0; i <= 64; i++) {
         const x = (i / 64) * W, u = i / 64;
@@ -215,7 +215,7 @@ export class OrchestraGame extends GameBase {
     // ripples
     for (const r of this.ripples) {
       const p = r.t / r.dur, R = 10 + r.reach * (1 - Math.pow(1 - p, 3)), a = (1 - p) * 0.85;
-      ctx.strokeStyle = `hsla(${r.hue}, 100%, 72%, ${a})`; ctx.lineWidth = 2 * (1 - p) + 0.5;
+      ctx.strokeStyle = `hsla(${r.hue}, 100%, 72%, ${a})`; ctx.lineWidth = 7 * (1 - p) + 1; ctx.lineJoin = 'round';
       ctx.beginPath();
       for (let s = 0; s <= r.sides; s++) {
         const ang = r.rot + r.spin * r.t + (s / r.sides) * TAU;
@@ -237,27 +237,27 @@ export class OrchestraGame extends GameBase {
     ctx.restore();
     CHORDS.forEach((c, i) => {
       const y = top + (bot - top) * ((i + 0.5) / CHORDS.length), on = i === this.chord;
-      glowText(ctx, c.name, lx + 18, y, { size: on ? 18 : 12, font: 'Cinzel', weight: on ? 700 : 500, align: 'left', color: on ? '#ffffff' : 'rgba(255,255,255,0.4)', glow: `hsl(${c.hue},100%,65%)`, blur: on ? 14 : 0 });
+      glowText(ctx, c.name, lx + 18, y, { size: on ? 28 : 18, weight: on ? 900 : 700, align: 'left', color: on ? '#ffffff' : 'rgba(255,255,255,0.75)', glow: `hsl(${c.hue},100%,65%)`, blur: on ? 14 : 0 });
       ctx.fillStyle = on ? `hsl(${c.hue},100%,70%)` : 'rgba(255,255,255,0.25)';
-      ctx.beginPath(); ctx.arc(lx, y, on ? 4 + Math.sin(t * 6) : 2.5, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, y, on ? 9 + Math.sin(t * 6) : 5, 0, TAU); ctx.fill();
     });
     MELODY.forEach((m, i) => {
       const y = top + (bot - top) * (1 - i / (MELODY.length - 1)), on = i === this.note && this.noteT < 0.4;
-      ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.22)';
-      ctx.beginPath(); ctx.arc(rx, y, on ? 4.5 : 2, 0, TAU); ctx.fill();
+      ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.6)';
+      ctx.beginPath(); ctx.arc(rx, y, on ? 11 : 5, 0, TAU); ctx.fill();
     });
     // role halos on the hands
     for (const [h, col] of [[this.leftHand, `hsl(${CHORDS[this.chord].hue},100%,70%)`], [this.melodyHand, '#ffffff']]) {
       if (!h) continue;
       const x = h.source === 'mouse' ? h.x : h.palmX, y = h.source === 'mouse' ? h.y : h.palmY;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = col; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = col; ctx.globalAlpha = 0.9; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(x, y, 34 + Math.sin(t * 4) * 3, 0, TAU); ctx.stroke(); ctx.restore();
     }
   }
 
   drawHud(ctx) {
     const W = app.W;
-    glowText(ctx, CHORDS[this.chord].name, W / 2, HUD_Y + 28, { size: 28, glow: `hsl(${CHORDS[this.chord].hue},100%,65%)` });
-    glowText(ctx, `♪ ${this.notes} notes${this.beat.on ? '  ·  pulse' : ''}`, W / 2, HUD_Y + 56, { size: 11, font: 'Inter', weight: 600, spacing: 2, color: 'rgba(255,255,255,0.6)', blur: 0 });
+    glowText(ctx, CHORDS[this.chord].name, W / 2, HUD_Y + 8, { size: 40, weight: 900, blur: 0 });
+    glowText(ctx, `${this.notes} notes${this.beat.on ? '   ·   beat on' : ''}`, W / 2, HUD_Y + 40, { size: 16, font: 'Inter', weight: 700, blur: 0 });
   }
 }

@@ -18,12 +18,12 @@ export class VisionError extends Error {
 function describeCameraError(err) {
   const name = err && err.name;
   if (name === 'NotAllowedError' || name === 'SecurityError')
-    return new VisionError('denied', 'Camera permission was declined. The mirror stays dark, so you can weave with mouse and keys instead.');
+    return new VisionError('denied', 'The camera is switched off for this page, so you are playing with mouse, keys or touch. You can allow it from the address bar.');
   if (name === 'NotFoundError' || name === 'OverconstrainedError')
-    return new VisionError('missing', 'No camera was found, so mouse and keys will carry your magic instead.');
+    return new VisionError('missing', 'No camera found, so you are playing with mouse, keys or touch.');
   if (name === 'NotReadableError' || name === 'AbortError')
-    return new VisionError('busy', 'Another app is using the camera. Close it and reload, or keep weaving with mouse and keys.');
-  return new VisionError('unknown', `The mirror could not open (${name || err}). Mouse and keys will do for now.`);
+    return new VisionError('busy', 'Another app is using the camera. Close it and try again, or keep playing with mouse, keys or touch.');
+  return new VisionError('unknown', `The camera could not start (${name || err}). You can still play with mouse, keys or touch.`);
 }
 
 export class Vision {
@@ -39,9 +39,9 @@ export class Vision {
 
   async start(onStatus = () => {}) {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
-      throw new VisionError('insecure', 'The camera only works over https:// or http://localhost. Serve the folder locally to open the mirror.');
+      throw new VisionError('insecure', 'The camera only works over https:// or http://localhost. You can still play with mouse, keys or touch.');
 
-    onStatus('Opening the mirror…');
+    onStatus('If your browser asks, allow the camera.');
     const streamP = navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
       audio: false,
@@ -49,7 +49,7 @@ export class Vision {
 
     // Models survive a camera off/on toggle, so turning it back on is quick.
     const libP = this.hands && this.face ? Promise.resolve(null) : import(/* @vite-ignore */ `${CDN}/vision_bundle.mjs`).catch(() => {
-      throw new VisionError('offline', 'The vision runes could not be fetched (are you offline?). Mouse and keys will carry your magic.');
+      throw new VisionError('offline', 'Hand tracking could not be downloaded (are you offline?). You can still play with mouse, keys or touch.');
     });
 
     const [stream, mod] = await Promise.all([streamP, libP]);
@@ -62,10 +62,10 @@ export class Vision {
     });
     mapper.setVideo(this.video.videoWidth, this.video.videoHeight);
     this.stream = stream;
-    if (this.hands && this.face) { this.lastVideoTime = -1; this.ready = true; onStatus('The mirror is awake.'); return; }
+    if (this.hands && this.face) { this.lastVideoTime = -1; this.ready = true; onStatus('Ready!'); return; }
     const lib = mod.FilesetResolver ? mod : mod.default;
 
-    onStatus('Awakening the hand-spirits…');
+    onStatus('Learning to see your hands…');
     const fileset = await lib.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
     const make = async (Task, opts) => {
       try { return await Task.createFromOptions(fileset, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); }
@@ -75,7 +75,7 @@ export class Vision {
       baseOptions: { modelAssetPath: HAND_MODEL }, runningMode: 'VIDEO', numHands: 2,
       minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
     });
-    onStatus('Reading the lines of your face…');
+    onStatus('Learning to see your smile…');
     this.face = await make(lib.FaceLandmarker, {
       baseOptions: { modelAssetPath: FACE_MODEL }, runningMode: 'VIDEO', numFaces: 1,
       outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
@@ -83,7 +83,7 @@ export class Vision {
     });
     this.stream = stream;
     this.ready = true;
-    onStatus('The mirror is awake.');
+    onStatus('Ready!');
   }
 
   /**
@@ -111,7 +111,7 @@ export class Vision {
         this.faceStamp = ts;
       }
     } catch (e) {
-      console.warn('[Aetheria] inference error', e);
+      console.warn('[PlayMagic] inference error', e);
     }
     this.cost += (performance.now() - t0 - this.cost) * 0.1;
   }

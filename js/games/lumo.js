@@ -8,6 +8,7 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { TAU } from '../core/util.js';
+import { drawSantaHat } from './art.js';
 
 export function drawLumo(ctx, x, y, r, { t = app.t, accent = '#7ff3ff', dir = 0, sx = 1, sy = 1, mood = 'happy', glow = true, scarf = true, crown = false } = {}) {
   ctx.save();
@@ -19,8 +20,9 @@ export function drawLumo(ctx, x, y, r, { t = app.t, accent = '#7ff3ff', dir = 0,
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
+  const xmas = app.themeKey === 'xmas';
   if (scarf) { // ribbon trailing opposite the direction of travel
-    ctx.strokeStyle = '#ff7ad9'; ctx.lineWidth = r * 0.24; ctx.lineCap = 'round';
+    ctx.strokeStyle = xmas ? '#e23b4a' : '#ff7ad9'; ctx.lineWidth = r * 0.24; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(0, r * 0.35);
     const back = dir ? -dir : 0;
     for (let i = 1; i <= 6; i++) ctx.lineTo(back * i * r * 0.22 + Math.sin(t * 10 + i) * r * 0.08 * i * 0.4, r * 0.35 + (dir ? Math.sin(t * 12 + i) * r * 0.08 : i * r * 0.3));
@@ -49,6 +51,7 @@ export function drawLumo(ctx, x, y, r, { t = app.t, accent = '#7ff3ff', dir = 0,
   else { ctx.beginPath(); ctx.arc(look, r * 0.15, r * 0.25, 0.2, Math.PI - 0.2); ctx.stroke(); }
   ctx.fillStyle = 'rgba(255,120,180,0.45)';
   ctx.beginPath(); ctx.ellipse(-r * 0.55 + look, r * 0.18, r * 0.13, r * 0.08, 0, 0, TAU); ctx.ellipse(r * 0.55 + look, r * 0.18, r * 0.13, r * 0.08, 0, 0, TAU); ctx.fill();
+  if (xmas && !crown) drawSantaHat(ctx, look * 0.5, 0, r, -Math.sign(dir) * 0.4 + Math.sin(t * 3) * 0.3);
   if (crown) {
     ctx.fillStyle = '#ffd36e';
     ctx.beginPath(); ctx.moveTo(-r * 0.45, -r * 0.85); ctx.lineTo(-r * 0.45, -r * 1.25); ctx.lineTo(-r * 0.2, -r * 1.05); ctx.lineTo(0, -r * 1.35); ctx.lineTo(r * 0.2, -r * 1.05); ctx.lineTo(r * 0.45, -r * 1.25); ctx.lineTo(r * 0.45, -r * 0.85); ctx.closePath(); ctx.fill();
