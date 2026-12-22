@@ -14,8 +14,7 @@
 // Touch: the mirror auto-aims at the nearest prism.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
-import { glowText } from '../ui/draw.js';
+import { GameBase } from './base.js';
 import { TAU, rand, clamp, dist, rgba, alphaFor, angleWrap, withSeed } from '../core/util.js';
 
 const MAX_BOUNCES = 10;
@@ -210,7 +209,7 @@ export class LightMirrorGame extends GameBase {
     if (this.prisms.every((p) => p.dead)) {
       this.cleared++; this.level++;
       this.time = Math.min(this.duration, this.time + 6);
-      app.fx.text(W / 2, H * 0.3, `Layout ${this.level + 1}`, { color: this.accent, size: 26, dur: 1.2 });
+      app.fx.text(W / 2, H * 0.3, `Puzzle ${this.level + 1}`, { color: this.accent, size: 26, dur: 1.2 });
       app.fx.text(W / 2, H * 0.3 + 30, '+6 s', { color: '#ffffff', size: 14, font: 'Inter', dur: 1.2 });
       app.audio.victory();
       this.trans = 0.9;
@@ -231,7 +230,7 @@ export class LightMirrorGame extends GameBase {
     app.particles.emit({ x: p.x, y: p.y, count: 60, speed: [120, 520], life: [0.6, 1.4], size: [1.5, 4.5], colors: ['#7ff3ff', '#d4a8ff', '#ffffff', '#ffd6f5'], kind: 3, raw: true });
     app.fx.shockwave(p.x, p.y, { color: this.accent, r1: 140, dur: 0.6 });
     app.fx.text(p.x, p.y - 34, bounces ? `+${gain} · ${bounces} bounce${bounces > 1 ? 's' : ''}` : `+${gain}`, { color: '#ffffff', size: 17, font: 'Inter', weight: 600 });
-    app.tapestry.ripple(p.x, p.y);
+    app.world.ripple(p.x, p.y);
   }
 
   /** Touch players: rotate the mirror so the beam reflects toward the nearest live prism. */
@@ -247,7 +246,7 @@ export class LightMirrorGame extends GameBase {
     this.mouseAngle += angleWrap(want - this.mouseAngle) * alphaFor(dt, 0.15);
   }
 
-  resultTitle() { return `${this.cleared} LAYOUT${this.cleared === 1 ? '' : 'S'} CLEARED`; }
+  resultTitle() { return `${this.cleared} ${this.cleared === 1 ? 'puzzle' : 'puzzles'} solved`; }
 
   // ------------------------------------------------------------------ draw
   drawBack(ctx) {
@@ -279,39 +278,39 @@ export class LightMirrorGame extends GameBase {
     // prisms
     for (const p of this.prisms) {
       if (p.dead) continue;
-      const s = Math.min(1, p.born * 4), R = p.r * s * (1 + (p.lit ? 0.08 * Math.sin(t * 30) : 0));
+      const s = Math.min(1, p.born * 4), R = p.r * 1.35 * s * (1 + (p.lit ? 0.08 * Math.sin(t * 30) : 0));
       const glow = R * (2.4 + p.charge * 1.6);
       ctx.globalAlpha = 0.5 + p.charge * 0.5;
       ctx.drawImage(app.particles.spriteCanvas(p.lit ? '#ffffff' : '#9feaff'), p.x - glow, p.y - glow, glow * 2, glow * 2);
       ctx.globalAlpha = 1;
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-      ctx.strokeStyle = rgba('#e6fbff', 0.9); ctx.lineWidth = 1.6; ctx.fillStyle = 'rgba(140, 220, 255, 0.12)';
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.fillStyle = 'rgba(190, 140, 255, 0.75)';
       ctx.beginPath();
       for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; k ? ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R) : ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R); }
       ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = rgba('#d4a8ff', 0.6); ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 2;
       for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R); ctx.lineTo(Math.cos(a + Math.PI) * R, Math.sin(a + Math.PI) * R); ctx.stroke(); }
       ctx.restore();
       if (p.charge > 0.01) {
-        ctx.strokeStyle = rgba('#ffffff', 0.95); ctx.lineWidth = 3; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 10, -Math.PI / 2, -Math.PI / 2 + p.charge * TAU); ctx.stroke();
+        ctx.strokeStyle = rgba('#ffffff', 0.95); ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.35 + 12, -Math.PI / 2, -Math.PI / 2 + p.charge * TAU); ctx.stroke();
       }
     }
     // emitter
     const ex = clamp(e.x, 6, app.W - 6), ey = clamp(e.y, 6, app.H - 6);
     ctx.drawImage(app.particles.spriteCanvas('#7ff3ff'), ex - 40, ey - 40, 80, 80);
     ctx.strokeStyle = rgba('#ffffff', 0.8); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(ex, ey, 12 + Math.sin(t * 6) * 2, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, 18 + Math.sin(t * 6) * 2, 0, TAU); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.stroke();
     // beam
     ctx.lineCap = 'round';
     const flick = 1 + Math.sin(t * 40) * 0.12;
     for (const s of this.segs) {
       const col = beamColor(s.b);
-      ctx.strokeStyle = col; ctx.globalAlpha = 0.14; ctx.lineWidth = 18 * flick;
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.14; ctx.lineWidth = 26 * flick;
       ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1); ctx.stroke();
-      ctx.globalAlpha = 0.55; ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.75; ctx.lineWidth = 10;
       ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1); ctx.stroke();
     }
     for (const r of this.reflections || []) {
@@ -326,21 +325,20 @@ export class LightMirrorGame extends GameBase {
     if (this.state === 'play') {
       const t = app.t;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
       for (const m of this.mirrors()) {
         if (m.kind === 'crystal') continue;
         const pinned = m.kind === 'pinned';
-        ctx.strokeStyle = rgba(this.accent, pinned ? 0.25 : 0.35); ctx.lineWidth = 14;
+        ctx.strokeStyle = pinned ? '#7f8dff' : '#5b7cff'; ctx.lineWidth = 20;
         ctx.beginPath(); ctx.moveTo(m.ax, m.ay); ctx.lineTo(m.bx, m.by); ctx.stroke();
-        ctx.strokeStyle = rgba('#e8fcff', 0.95); ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#eafcff'; ctx.lineWidth = 9;
         ctx.beginPath(); ctx.moveTo(m.ax, m.ay); ctx.lineTo(m.bx, m.by); ctx.stroke();
         ctx.fillStyle = '#ffffff';
         for (const [px, py] of [[m.ax, m.ay], [m.bx, m.by]]) { ctx.beginPath(); ctx.arc(px, py, 3.5, 0, TAU); ctx.fill(); }
         if (pinned) { ctx.strokeStyle = rgba(this.accent, 0.5 + 0.3 * Math.sin(t * 4)); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(m.cx, m.cy, 9, 0, TAU); ctx.stroke(); }
       }
       ctx.restore();
-      glowText(ctx, `LAYOUT ${this.level + 1}`, app.W / 2, HUD_SUB_Y, { size: 10, font: 'Inter', weight: 600, spacing: 3, color: 'rgba(255,255,255,0.55)', blur: 0 });
+      this.subHud(ctx, `Puzzle ${this.level + 1}`);
     }
     super.drawFront(ctx);
   }

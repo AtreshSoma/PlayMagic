@@ -39,3 +39,10 @@ export const settings = {
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
 };
+
+/** The look chosen on PlayMagic Home: 'day', 'night' or 'xmas' (Christmas by default in December). */
+export const season = (() => {
+  let t = '';
+  try { t = JSON.parse(localStorage.getItem('aetheria.v1') || '{}').settings?.theme || ''; } catch { /* storage blocked */ }
+  return ['day', 'night', 'xmas'].includes(t) ? t : new Date().getMonth() === 11 ? 'xmas' : 'day';
+})();

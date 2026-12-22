@@ -36,7 +36,7 @@ export class ParticleGL {
   constructor() {
     this.ok = false;
     if (typeof document === 'undefined') return;
-    try { this._init(); } catch (e) { console.warn('[Aetheria] WebGL particles unavailable, using 2D', e); this.ok = false; }
+    try { this._init(); } catch (e) { console.warn('[PlayMagic] WebGL particles unavailable, using 2D', e); this.ok = false; }
   }
 
   _init() {

@@ -9,6 +9,7 @@
 import { app } from '../core/app.js';
 import { TAU, rand, pick, damp, lerp, dist } from '../core/util.js';
 import { glowSprite } from './sprites.js';
+import { season } from '../core/settings.js';
 
 // [top, middle, horizon, hill glow]
 const PALETTES = {
@@ -23,8 +24,33 @@ const PALETTES = {
   monster:  ['#1a0b3a', '#4b1f7a', '#c25aa8', '#ffb3f0'],
   breathe:  ['#0a1030', '#1c2a5e', '#3a5f9a', '#bfe6ff'],
 };
+// Christmas: snowy night skies, each world keeping its own accent.
+const XMAS = {
+  hub:      ['#0b1a3e', '#1c3d6e', '#4f86a8', '#ffe6a3'],
+  painter:  ['#0e1a44', '#2b3f82', '#8a5a9c', '#ffd0ee'],
+  firefly:  ['#071c2e', '#12465a', '#3b8f7c', '#d9ff9a'],
+  glider:   ['#13204f', '#3f4f94', '#d98a8a', '#ffdf9a'],
+  symphony: ['#0a1540', '#23417c', '#5aa6bf', '#a8f2ff'],
+  gate:     ['#0b1438', '#223a72', '#7a4a72', '#ffd6a8'],
+  boop:     ['#0c2438', '#1f5a68', '#5ba58a', '#dcffb0'],
+  basket:   ['#1a1a48', '#4d3a78', '#cf7a6a', '#ffdf9a'],
+  monster:  ['#121440', '#38357e', '#9a5a9c', '#ffc8ee'],
+  breathe:  ['#0a1338', '#1d3468', '#4f7fae', '#dcf2ff'],
+};
+const xmas = season === 'xmas';
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+function snowyTree(g, x, top) {
+  g.fillStyle = '#5a3a2e'; g.fillRect(x - 4, top - 12, 8, 12);
+  for (let k = 0; k < 3; k++) {
+    const y = top - 10 - k * 19, w = 30 - k * 7;
+    g.fillStyle = '#1f8a5b'; g.beginPath(); g.moveTo(x - w, y); g.lineTo(x, y - 32); g.lineTo(x + w, y); g.closePath(); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(x - w * 0.42, y - 18.5); g.lineTo(x, y - 32); g.lineTo(x + w * 0.42, y - 18.5); g.quadraticCurveTo(x, y - 13, x - w * 0.42, y - 18.5); g.fill();
+    for (let i = -1; i <= 1; i++) { g.fillStyle = ['#ff5a5f', '#ffd049', '#5ad1ff'][(k + i + 3) % 3]; g.beginPath(); g.arc(x + i * w * 0.55, y - 4, 2.6, 0, TAU); g.fill(); }
+  }
+  g.fillStyle = '#ffd049'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3 : 7.5; g.lineTo(x + Math.cos(a) * r, top - 82 + Math.sin(a) * r); } g.fill();
+}
 
 function makeIsland(seed) {
   const W = 300, H = 240, c = document.createElement('canvas');
@@ -57,10 +83,12 @@ function makeIsland(seed) {
   for (let i = 0; i <= 24; i++) { const x = lerp(left - 6, right + 6, i / 24); g.lineTo(x, top - 6 - Math.sin(i * 1.7 + seed) * 4 - Math.random() * 4); }
   g.lineTo(right + 6, top + 12); g.quadraticCurveTo(W / 2, top + 26, left - 6, top + 8); g.closePath();
   const grass = g.createLinearGradient(0, top - 14, 0, top + 20);
-  grass.addColorStop(0, '#7dffcf'); grass.addColorStop(0.4, '#2fae94'); grass.addColorStop(1, '#1b5b6e');
+  if (xmas) { grass.addColorStop(0, '#ffffff'); grass.addColorStop(0.5, '#dcebfb'); grass.addColorStop(1, '#8fb2d6'); }
+  else { grass.addColorStop(0, '#7dffcf'); grass.addColorStop(0.4, '#2fae94'); grass.addColorStop(1, '#1b5b6e'); }
   g.fillStyle = grass; g.fill();
+  if (xmas && seed % 2 === 0) snowyTree(g, W * 0.38, top);
   // little round tree
-  if (seed % 2 === 0) {
+  else if (seed % 2 === 0) {
     const tx = rand(W * 0.3, W * 0.45);
     g.fillStyle = '#2a1a4a'; g.fillRect(tx - 4, top - 46, 8, 42);
     const can = g.createRadialGradient(tx - 8, top - 64, 4, tx, top - 56, 34);
@@ -96,7 +124,7 @@ function makeCloud() {
 
 export class World {
   constructor() {
-    this.pal = PALETTES.hub.map(hex);
+    this.pal = (xmas ? XMAS : PALETTES).hub.map(hex);
     this.target = this.pal.map((c) => c.slice());
     this.islandArt = [0, 1, 2, 3].map(makeIsland);
     this.cloudArt = [0, 1, 2, 3].map(makeCloud);
@@ -110,6 +138,7 @@ export class World {
     ];
     this.clouds = Array.from({ length: 6 }, (_, i) => ({ x: rand(-0.2, 1.1), y: rand(0.08, 0.7), s: rand(0.6, 1.4), v: rand(0.006, 0.018), art: i % 4, depth: rand(0.2, 0.7) }));
     this.flies = Array.from({ length: 38 }, () => this.newFly());
+    this.snow = Array.from({ length: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 60 }, () => ({ x: Math.random(), y: Math.random(), v: rand(0.03, 0.09), r: rand(1.2, 4), p: rand(TAU) }));
     this.px = 0; this.py = 0;
     this.scroll = 0; // modes can push the scenery sideways (Firefly Hop)
   }
@@ -118,7 +147,7 @@ export class World {
     return { x: Math.random(), y: rand(0.15, 0.95), p: rand(TAU), f: rand(0.3, 0.9), r: rand(2, 4.5), col: pick(['#eaff7a', '#b8ff6a', '#7affd8', '#ffe27a']), cool: 0 };
   }
 
-  setPalette(name) { this.target = (PALETTES[name] || PALETTES.hub).map(hex); }
+  setPalette(name) { this.target = ((xmas ? XMAS : PALETTES)[name] || (xmas ? XMAS : PALETTES).hub).map(hex); }
 
   update(dt) {
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) this.pal[i][k] = damp(this.pal[i][k], this.target[i][k], 2.2, dt);
@@ -225,7 +254,7 @@ export class World {
           ctx.lineTo(x, y);
         }
         ctx.lineTo(W, H); ctx.closePath();
-        ctx.fillStyle = layer ? 'rgba(12,8,36,0.92)' : 'rgba(24,14,60,0.75)';
+        ctx.fillStyle = xmas ? (layer ? 'rgba(206,224,244,0.94)' : 'rgba(140,172,212,0.7)') : layer ? 'rgba(12,8,36,0.92)' : 'rgba(24,14,60,0.75)';
         ctx.fill();
         ctx.strokeStyle = css(glow, layer ? 0.5 : 0.3); ctx.lineWidth = 2;
         ctx.stroke();
@@ -255,6 +284,13 @@ export class World {
         const r = f.r * u * (2.5 + pulse * 3) * (f.cool > 0 ? 1.8 : 1);
         ctx.globalAlpha = 0.35 + pulse * 0.6;
         ctx.drawImage(glowSprite(f.col), f.x * W - r, f.y * H - r, r * 2, r * 2);
+      }
+    }
+    if (xmas) {
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#ffffff';
+      for (const f of this.snow) {
+        const y = (f.y + t * f.v) % 1.04, x = f.x + Math.sin(t * 0.6 + f.p) * 0.012;
+        ctx.globalAlpha = 0.35 + f.r * 0.12; ctx.beginPath(); ctx.arc(x * W, y * H, f.r * u, 0, TAU); ctx.fill();
       }
     }
     ctx.restore();

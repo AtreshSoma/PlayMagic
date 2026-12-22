@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // POSE ECHO · gesture memory (a "Simon says" for hands and face)
-// Four glowing pose stones sit around a central well. Each round the well
+// Four pose stones sit around a circle. Each round the circle
 // shows a sequence of poses, one at a time, each with its own note. Echo the
 // sequence back: make each pose in order. Every round adds one more pose.
 // A wrong pose costs a light and the sequence plays again; three lights.
@@ -12,19 +12,20 @@
 // Without a camera: tap the stones, or press H P F T (1 2 for the face poses).
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { GameBase } from './base.js';
+import { drawBall, drawOrnament, isXmas } from './art.js';
 import { drawCue, drawKey } from '../ui/signifiers.js';
 import { glowText } from '../ui/draw.js';
 import { mtof } from '../audio/audio.js';
-import { TAU, clamp, rgba, pick } from '../core/util.js';
+import { TAU, clamp, pick, mixHex } from '../core/util.js';
 
 const POSES = {
-  open: { cue: 'open', key: 'H', color: '#7ff3ff', note: 62 },
-  peace: { cue: 'peace', key: 'P', color: '#ff9be8', note: 66 },
-  fist: { cue: 'fist', key: 'F', color: '#ffb46b', note: 69 },
-  thumbsUp: { cue: 'thumbsUp', key: 'T', color: '#9dff9a', note: 74 },
-  smile: { cue: 'smile', key: '1', color: '#ffe27a', note: 71, face: true },
-  mouth: { cue: 'mouth', key: '2', color: '#b69bff', note: 76, face: true },
+  open: { cue: 'open', name: 'Open hand', key: 'H', color: '#2fb4e8', note: 62 },
+  peace: { cue: 'peace', name: 'Peace', key: 'P', color: '#f2609f', note: 66 },
+  fist: { cue: 'fist', name: 'Fist', key: 'F', color: '#f5903a', note: 69 },
+  thumbsUp: { cue: 'thumbsUp', name: 'Thumbs up', key: 'T', color: '#45b96a', note: 74 },
+  smile: { cue: 'smile', name: 'Smile', key: '1', color: '#e8ae1c', note: 71, face: true },
+  mouth: { cue: 'mouth', name: 'Open mouth', key: '2', color: '#8a6bf0', note: 76, face: true },
 };
 const HOLD = 0.22;        // s a pose must be held to count as an answer
 const WRONG_HOLD = 0.5;   // s a different pose must be held before it counts as a mistake
@@ -42,10 +43,10 @@ export class EchoGame extends GameBase {
   }
 
   playCoach() {
-    if (this.phase === 'show') return { icon: 'peace', html: '<b>Watch</b> the sequence<small>Remember the order of the poses</small>' };
+    if (this.phase === 'show') return { icon: 'peace', html: '<b>Watch</b> the poses<small>Remember their order</small>' };
     return app.mode === 'camera'
-      ? { icon: 'peace', html: '<b>Echo it back:</b> make each pose in order<small>Hold each pose for a beat, then relax your hand</small>' }
-      : { icon: 'pinch', html: '<b>Tap the stones</b> in order, or press <b>H P F T</b>' };
+      ? { icon: 'peace', html: '<b>Your turn:</b> make the poses in the same order<small>Hold each one for a moment, then relax your hand</small>' }
+      : { icon: 'pinch', html: '<b>Your turn:</b> click the pictures in the same order<small>Or press the letters under them</small>' };
   }
 
   reset() {
@@ -62,13 +63,14 @@ export class EchoGame extends GameBase {
   }
 
   stones() {
-    const keys = Object.keys(POSES).filter((k) => !POSES[k].face || this.pool().includes(k));
-    const W = app.W, H = app.H, cx = W / 2, cy = H * 0.52, R = clamp(Math.min(W, H) * 0.3, 150, 280);
-    const r = clamp(Math.min(W, H) * 0.075, 38, 62);
-    return keys.map((k, i) => {
-      const a = -Math.PI / 2 + (i / keys.length) * TAU;
-      return { pose: k, x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R * 0.8, r };
-    });
+    const keys = Object.keys(POSES).filter((k) => !POSES[k].face || this.pool().includes(k)), W = app.W, H = app.H, m = Math.min(W, H);
+    const cx = W / 2, cy = H * 0.5, r = clamp(m * 0.082, 36, 78), R = clamp(H * 0.255, 112, 300), Rx = Math.min(W / 2 - r - 14, R * (W > H ? 1.35 : 1));
+    if (H < 560) { // short screens: a row either side of the circle, clear of the score and the hint
+      const half = Math.ceil(keys.length / 2), gap = Math.min((W / 2 - 70) / half, r * 2.9);
+      return keys.map((k, i) => { const left = i < half, n = left ? half - i : i - half + 1; return { pose: k, x: cx + (left ? -1 : 1) * (48 + n * gap - r * 0.3), y: H * 0.5, r }; });
+    }
+    // four sit left, top, right and bottom; six share the ring evenly
+    return keys.map((k, i) => { const a = -Math.PI / 2 + (i / keys.length) * TAU; return { pose: k, x: cx + Math.cos(a) * Rx, y: cy + Math.sin(a) * R, r }; });
   }
 
   nextRound() {
@@ -137,60 +139,48 @@ export class EchoGame extends GameBase {
         this.phase = 'good'; this.phaseT = 0; this.best = Math.max(this.best, this.round);
         this.score += 50 * this.round * this.mult;
         app.audio.victory();
-        app.fx.text(app.W / 2, app.H * 0.3, this.round % 5 === 0 ? `Round ${this.round}! Amazing memory` : `Round ${this.round} ✓`, { color: this.accent, size: 28 });
+        app.fx.text(app.W / 2, app.H * 0.3, this.round % 5 === 0 ? `Round ${this.round}! Amazing memory!` : ['Nice!', 'You got it!', 'Super!', 'Wow!'][this.round % 4], { color: '#ffffff', size: 38 });
       }
     } else if (pose !== want && this.heldT >= WRONG_HOLD && (!POSES[pose].face || POSES[want].face)) {
       // (a natural smile or open mouth never counts as a mistake while a hand pose is wanted)
       this.spent = pose;
       this.phase = 'oops'; this.phaseT = 0;
       this.loseLife(app.W / 2, app.H * 0.32);
-      app.fx.text(app.W / 2, app.H * 0.32 + 34, 'Watch again…', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 600 });
+      app.fx.text(app.W / 2, app.H * 0.32 + 40, 'Watch once more', { color: '#ffffff', size: 24 });
     }
   }
 
-  resultTitle() { return `${this.best} ROUND${this.best === 1 ? '' : 'S'} REMEMBERED`; }
+  resultTitle() { return `${this.best} round${this.best === 1 ? '' : 's'} remembered`; }
 
   drawBack(ctx) {
     if (this.state === 'intro' || !this.layout) return;
-    const t = app.t, W = app.W, H = app.H, cx = W / 2, cy = H * 0.52, cam = app.mode === 'camera';
-    // the well: shows the pose being played, or the progress of your echo
-    const showing = this.phase === 'show' && this.showI >= 0 ? this.seq[this.showI] : null;
-    const col = showing ? POSES[showing].color : this.accent;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const wr = clamp(Math.min(W, H) * 0.11, 60, 100);
-    ctx.drawImage(app.particles.spriteCanvas(col), cx - wr * 2, cy - wr * 2, wr * 4, wr * 4);
-    ctx.restore();
-    ctx.save(); ctx.fillStyle = 'rgba(12, 10, 36, 0.7)'; ctx.strokeStyle = rgba(col, 0.8); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy, wr, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore();
-    if (showing) drawCue(ctx, POSES[showing].cue, cx, cy, wr * 0.5, t, { accent: col });
+    const t = app.t, W = app.W, H = app.H, cx = W / 2, cy = H * 0.5, cam = app.mode === 'camera';
+    const showing = this.phase === 'show' && this.showI >= 0 ? this.seq[this.showI] : null, wr = clamp(Math.min(W, H) * 0.1, 48, 110), col = showing ? POSES[showing].color : null;
+    // the circle: the pose being shown, or how far your copy has got
+    ctx.save(); ctx.fillStyle = col || (app.themeKey === 'xmas' ? 'rgba(11, 48, 40, .86)' : 'rgba(22, 26, 74, .82)'); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(cx, cy, wr, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore();
+    if (showing) { const k = 1 + 0.12 * (this.flash[showing] || 0); drawCue(ctx, POSES[showing].cue, cx, cy, wr * 0.5 * k, t, { glow: false, anim: false }); }
     else if (this.phase === 'echo') {
       const n = this.seq.length;
-      for (let i = 0; i < n; i++) {
-        const a = -Math.PI / 2 + (i / n) * TAU, x = cx + Math.cos(a) * wr * 0.62, y = cy + Math.sin(a) * wr * 0.62;
-        ctx.fillStyle = i < this.idx ? POSES[this.seq[i]].color : 'rgba(255,255,255,0.18)';
-        ctx.beginPath(); ctx.arc(x, y, i < this.idx ? 5 : 3.5, 0, TAU); ctx.fill();
-      }
-      glowText(ctx, `${this.idx} / ${n}`, cx, cy, { size: 18, font: 'Inter', weight: 700, glow: this.accent, blur: 8 });
-    }
-    // the stones
+      for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * TAU, on = i < this.idx; ctx.fillStyle = on ? POSES[this.seq[i]].color : 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * wr * 0.74, cy + Math.sin(a) * wr * 0.74, on ? 9 : 6, 0, TAU); ctx.fill(); }
+      glowText(ctx, `${this.idx}/${n}`, cx, cy, { size: 32, weight: 900, blur: 0 });
+    } else if (this.phase === 'show') glowText(ctx, 'Watch', cx, cy, { size: 26, weight: 900, blur: 0 });
+    else glowText(ctx, this.phase === 'good' ? '★' : '↻', cx, cy, { size: 52, weight: 900, color: this.phase === 'good' ? '#ffd049' : '#ffffff', blur: 0 });
     for (const s of this.layout) {
-      const P = POSES[s.pose], f = this.flash[s.pose] || 0, hov = s.st?.hover || 0;
-      const R = s.r * (1 + f * 0.18 + hov * 0.06);
-      if (f > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f; ctx.drawImage(app.particles.spriteCanvas(P.color), s.x - R * 2.4, s.y - R * 2.4, R * 4.8, R * 4.8); ctx.restore(); }
-      ctx.save();
-      ctx.fillStyle = 'rgba(12, 10, 36, 0.72)'; ctx.strokeStyle = rgba(P.color, 0.45 + f * 0.55 + hov * 0.3); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, TAU); ctx.fill(); ctx.stroke();
+      const P = POSES[s.pose], f = this.flash[s.pose] || 0, hov = s.st?.hover || 0, live = f > 0 || this.phase === 'echo', R = s.r * (1 + f * 0.2 + hov * 0.06), y = s.y - f * 6;
+      if (f > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = f; ctx.drawImage(app.particles.spriteCanvas(P.color), s.x - R * 2.4, y - R * 2.4, R * 4.8, R * 4.8); ctx.restore(); }
+      ctx.save(); ctx.globalAlpha = live ? 1 : 0.72; const dark = mixHex(P.color, '#14082e', 0.38);
+      if (isXmas()) drawOrnament(ctx, s.x, y, R, P.color, dark, 0, 1); else drawBall(ctx, s.x, y, R, P.color, dark);
+      ctx.fillStyle = mixHex(P.color, '#14082e', 0.3); ctx.beginPath(); ctx.arc(s.x, y, R * 0.8, 0, TAU); ctx.fill();
+      if (f > 0 || hov > 0.4) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(s.x, y, R, 0, TAU); ctx.stroke(); }
       ctx.restore();
-      drawCue(ctx, P.cue, s.x, s.y, R * 0.55, t, { anim: f > 0, glow: f > 0, accent: P.color, alpha: 0.6 + f * 0.4 });
-      if (!cam) drawKey(ctx, P.key, s.x, s.y + R + 16, 18, { alpha: 0.65 });
+      drawCue(ctx, P.cue, s.x, y, R * 0.5, t, { anim: false, glow: false, alpha: live ? 1 : 0.85 });
+      glowText(ctx, P.name, s.x, s.y + s.r + 18, { size: 16, font: 'Inter', weight: 700, blur: 0 });
+      if (!cam) drawKey(ctx, P.key, s.x, s.y + s.r + 44, 22);
     }
   }
 
   drawFront(ctx) {
-    if (this.state === 'play') {
-      const label = this.phase === 'show' ? 'WATCH' : this.phase === 'echo' ? 'YOUR TURN' : this.phase === 'oops' ? 'OOPS' : 'NICE!';
-      glowText(ctx, `ROUND ${this.round} · ${label}`, app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 700, spacing: 3, color: 'rgba(255,255,255,0.65)', blur: 0 });
-    }
+    if (this.state === 'play') this.subHud(ctx, `Round ${this.round}   ·   ${{ show: 'Watch', echo: 'Your turn', oops: 'Look again', good: 'You did it' }[this.phase] || 'Watch'}`);
     super.drawFront(ctx);
   }
 }

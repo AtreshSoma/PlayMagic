@@ -51,6 +51,9 @@ export const rgba = (hex, a = 1) => {
 };
 export const mixRgb = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
+/** Blend two hex colours, t 0..1, as hex. */
+export const mixHex = (a, b, t) => { const x = hexToRgb(a), y = hexToRgb(b); return '#' + x.map((v, i) => Math.round(lerp(v, y[i], t)).toString(16).padStart(2, '0')).join(''); };
+
 /** Force text (not emoji) presentation for symbol glyphs such as ☀ ☺ ♈. */
 export const txt = (g) => g + '︎';
 

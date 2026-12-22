@@ -9,7 +9,7 @@
 //   double blink  → radial light burst
 //   winks / nod / shake → small acknowledgements (shake also closes overlays)
 // Every recognised gesture also gets a soft audio cue and is recorded as a
-// discovered magic in the Spellbook.
+// discovered magic in the Moves panel.
 // Scenes opt out with allow.{gravity, snapshot, barrier, puff, doubleBlink} = false.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
@@ -60,7 +60,7 @@ export class GestureFx {
           app.particles.impulse(e.x, e.y, 560, 950 * e.power);
           app.particles.emit({ x: e.x, y: e.y, count: Math.round(70 * e.power), speed: [220, 620], life: [0.5, 1.2], size: [1.5, 4] });
           app.fx.shockwave(e.x, e.y, { r1: 380 * (0.5 + e.power), dur: 0.8, width: 4 });
-          app.tapestry.ripple(e.x, e.y);
+          app.world.ripple(e.x, e.y);
           app.audio.boom(e.power, (e.x / app.W) * 2 - 1);
           break;
         case 'doubleBlink': {

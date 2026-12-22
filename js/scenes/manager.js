@@ -1,10 +1,12 @@
 // ---------------------------------------------------------------------------
-// Scene manager with a "portal iris" transition, plus the overlay manager
-// (Spellbook, Leaderboard, Settings). While an overlay is open the
+// Scene manager with a circle-wipe scene change, plus the overlay manager
+// (Pause, Moves, Trophies, Settings, How to play). While an overlay is open the
 // UI goes modal and games pause.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { TAU, rgba, easeInOutCubic } from '../core/util.js';
+import { TAU, easeInOutCubic } from '../core/util.js';
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class SceneManager {
   constructor() { this.map = {}; this.current = null; this.name = ''; this.trans = null; }
@@ -46,7 +48,7 @@ export class SceneManager {
     }
     const sc = this.current;
     if (!sc?.update) return;
-    // Games see only events the UI did not claim (a click on the dock is not also a jump).
+    // Games see only events the UI did not claim (a click on the snapshot is not also a jump).
     const inp = app.input, all = inp.events;
     if (sc.isGame && all.some((e) => e.consumed)) {
       inp.events = all.filter((e) => !e.consumed);
@@ -57,20 +59,15 @@ export class SceneManager {
   drawBack(ctx) { this.current?.drawBack?.(ctx); }
   drawFront(ctx) { this.current?.drawFront?.(ctx); }
 
+  /** Everything closes to a circle around what you picked, then opens on the next scene. */
   drawTransition(ctx) {
     const tr = this.trans;
     if (!tr) return;
-    const W = app.W, H = app.H, maxR = Math.hypot(W, H);
-    const p = tr.phase === 'out' ? easeInOutCubic(tr.t / 0.45) : 1 - easeInOutCubic(tr.t / 0.55);
-    const r = Math.max(0, maxR * (1 - p));
+    const W = app.W, H = app.H, p = tr.phase === 'out' ? easeInOutCubic(tr.t / 0.45) : 1 - easeInOutCubic(tr.t / 0.55);
     ctx.save();
-    ctx.fillStyle = rgba(app.theme.shader[0], 0.96);
-    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(tr.x, tr.y, r, 0, TAU, true); ctx.fill('evenodd');
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = rgba(app.theme.accent, 0.8 * p); ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(tr.x, tr.y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = rgba('#ffffff', 0.4 * p); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(tr.x, tr.y, r * 0.96, 0, TAU); ctx.stroke();
+    ctx.fillStyle = app.theme.iris;
+    if (calm.matches) { ctx.globalAlpha = p; ctx.fillRect(0, 0, W, H); }
+    else { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(tr.x, tr.y, Math.max(0, Math.hypot(W, H) * (1 - p)), 0, TAU, true); ctx.fill('evenodd'); }
     ctx.restore();
   }
 }
@@ -98,20 +95,7 @@ export class OverlayManager {
   toggle(name, params) { this.active === name ? this.close() : this.open(name, params); }
   update(dt) {
     for (const o of Object.values(this.map)) if (o.animate) o.animate(dt);
-    if (!this.active) { this.dragFrom = null; return; }
-    // Pinch-and-drag scrolls the open panel, so camera-only players can reach every row
-    // (the mouse wheel and touch already scroll it natively). No presses while dragging.
-    const d = app.ui.drag, touch = app.input.fb.pointerType === 'touch' && app.input.cursor.source !== 'hand';
-    if (d && !touch) {
-      const panel = this.map[this.active].el?.querySelector('.panel');
-      if (panel) {
-        if (this.dragFrom == null) this.dragFrom = panel.scrollTop;
-        panel.scrollTop = this.dragFrom - d.dy;
-        return;
-      }
-    }
-    this.dragFrom = null;
-    this.map[this.active].update(dt);
+    if (this.active) this.map[this.active].update(dt); // panels scroll themselves (ui/chrome.js)
   }
   draw(ctx) { for (const o of Object.values(this.map)) o.draw?.(ctx); }
 }

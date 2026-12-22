@@ -25,6 +25,10 @@ const PROGRESSION = [[0, 2, 4, 7], [1, 3, 5, 8], [0, 2, 5, 9], [2, 4, 6, 9], [0,
 const VOICE_MAX = 24;
 const EXHALE_FILTER = { stardust: 2600, embers: 900, 'auroral mist': 520, 'prism shards': 1600 };
 
+// [midi note (0 = rest), beats]
+const JINGLE = [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4], [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
+  [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4], [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5], [79, 1], [79, 1], [77, 1], [74, 1], [72, 4], [0, 8]];
+
 export class AudioEngine {
   constructor() {
     this.ctx = null; this.ready = false;
@@ -45,21 +49,31 @@ export class AudioEngine {
     return mtof(this.degreeToMidi(Math.round((1 - clamp(y01)) * (n - 1)), octave));
   }
 
+  /** Opens the sound device and works out the reverb and noise ahead of time (start screen, when idle), so the first tap does not stutter. */
+  warm() {
+    if (this.raw) return;
+    try { const AC = window.AudioContext || window.webkitAudioContext; this.early = AC && new AC(); } catch { /* made on the first tap instead */ }
+    const noise = (sec, shape) => { const n = Math.round(48000 * sec), d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (shape ? Math.pow(1 - i / n, shape) : 1); return d; };
+    this.raw = { noise: noise(2), left: noise(3.6, 2.4), right: noise(3.6, 2.4) };
+  }
+
   /** Must be called from a user gesture (browser autoplay policy). */
   init() {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    const ctx = (this.ctx = new AC());
+    this.warm();
+    const ctx = (this.ctx = this.early || new AC()); // opening the sound device is slow, so the start screen already did it
+    ctx.resume?.();
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.25;
     this.master.connect(comp).connect(ctx.destination);
 
-    this.noise = this._noiseBuffer();
+    this.noise = this._buffer(this.raw.noise);
     this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this._impulse(3.6, 2.4);
+    setTimeout(() => { this.reverb.buffer = this._buffer(this.raw.left, this.raw.right); }, 1300); // costly to set up: wait until Home has opened
     const revOut = ctx.createGain(); revOut.gain.value = 0.6;
     this.reverb.connect(revOut).connect(this.master);
 
@@ -90,19 +104,9 @@ export class AudioEngine {
     window.addEventListener('keydown', revive, true);
   }
 
-  _noiseBuffer() {
-    const ctx = this.ctx, len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    return buf;
-  }
-  _impulse(sec, decay) {
-    const ctx = this.ctx, rate = ctx.sampleRate, len = Math.floor(rate * sec);
-    const buf = ctx.createBuffer(2, len, rate);
-    for (let c = 0; c < 2; c++) {
-      const d = buf.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
-    }
+  _buffer(...channels) {
+    const buf = this.ctx.createBuffer(channels.length, channels[0].length, this.ctx.sampleRate);
+    channels.forEach((d, c) => buf.copyToChannel(d, c));
     return buf;
   }
 
@@ -434,8 +438,33 @@ export class AudioEngine {
     this.muted = m;
     if (this.ready) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.now, 0.08);
   }
+  /** Christmas: a quiet music box plays "Jingle Bells" (J. Pierpont, 1857, public domain) with sleigh bells at Home. */
+  setSeason(key) { this.season = key; }
+  _jingle(dt) {
+    const want = this.season === 'xmas' && !this.muted && document.body.dataset.scene === 'hub';
+    if (want !== this.jOn) { this.jOn = want; if (want || document.body.dataset.scene === 'intro') this.duckPad(want ? 0.25 : 1); else if (!['beat', 'orchestra'].includes(document.body.dataset.scene)) this.duckPad(1); }
+    if (!want) { this.jT = -0.8; this.jI = 0; return; }
+    this.jT = (this.jT ?? -0.8) + dt;
+    const beat = 0.34;
+    while (this.jT >= 0) {
+      const [m, len] = JINGLE[this.jI];
+      if (m) this._box(mtof(m), len * beat);
+      this._sleigh(0.05);
+      this.jT -= len * beat; this.jI = (this.jI + 1) % JINGLE.length;
+    }
+  }
+  _box(f, dur) {
+    const c = this.ctx, t = this.now + 0.02;
+    for (const [k, v] of [[1, 0.075], [2, 0.03], [4.02, 0.012]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5 + dur); o.connect(g); g.connect(this.sfxBus); g.connect(this.reverb); o.start(t); o.stop(t + 0.6 + dur); }
+  }
+  _sleigh(v) {
+    const c = this.ctx, t = this.now + 0.02, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 8200; f.Q.value = 5; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    s.connect(f).connect(g).connect(this.sfxBus); s.start(t, Math.random()); s.stop(t + 0.13);
+  }
   update(dt) {
     if (!this.ready) return;
+    if (this.season) this._jingle(dt);
     this.chordT += dt;
     if (this.chordT > 9) this._nextChord();
   }

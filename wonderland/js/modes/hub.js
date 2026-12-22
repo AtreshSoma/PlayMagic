@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
-// Wonderland Home. The same calm layout as the AETHERIA Home, in storybook
+// Wonderland Home. The same calm layout as the PlayMagic Home, in storybook
 // colours: a clear header, a big "chosen world" card on the left (living
 // picture, name, what it needs, simple steps, one big Play button) and the
-// seven worlds as picture cards on the right. Pictures do the talking for
+// eight worlds as picture cards on the right. Pictures do the talking for
 // children; the words are there for grown-ups reading along.
 //
 // One simple step, just like the old jelly bubbles:
@@ -56,7 +56,7 @@ export class HubMode {
 
   // ------------------------------------------------------------------ DOM
   /**
-   * Leaving for AETHERIA is a grown-up action, like the settings corner: a tap or click must be
+   * Leaving for PlayMagic is a grown-up action, like the settings corner: a tap or click must be
    * held for a moment (a ring fills) so a child's single tap can't leave the portal. Keyboard
    * activation (Enter) still works at once for grown-ups and screen-reader users.
    */
@@ -91,8 +91,8 @@ export class HubMode {
         </div>
         <div class="top-actions">
           <p class="cam-chip" role="status"><i aria-hidden="true"></i><span></span></p>
-          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to AETHERIA (press and hold)" title="Press and hold to leave">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>AETHERIA</span>
+          <a class="w-back" href="${esc(document.body.dataset.exitUrl || '../')}" aria-label="Back to PlayMagic (press and hold)" title="Press and hold to leave">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>PlayMagic</span>
           </a>
         </div>
       </header>

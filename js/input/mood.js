@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Mood Resonance: samples expression signals over a rolling 4 s window and
-// blends four moods. The weights steer the tapestry palette, flow speed and
+// blends four moods. The weights steer the scene palette, flow speed and
 // the musical scale of the soundscape.
 // ---------------------------------------------------------------------------
 import { alphaFor } from '../core/util.js';

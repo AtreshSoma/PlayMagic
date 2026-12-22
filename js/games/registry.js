@@ -17,6 +17,8 @@ import { LightMirrorGame } from './lightmirror.js';
 import { GestureGateGame } from './gesturegate.js';
 import { OrchestraGame } from './orchestra.js';
 import { SculptorGame } from './sculptor.js';
+import { PegsGame } from './pegs.js';
+import { DeliveryGame } from './delivery.js';
 import { StarCatcherGame } from './starcatcher.js';
 import { EchoGame } from './echo.js';
 import { KeeperDuoGame } from './keeperduo.js';
@@ -38,6 +40,8 @@ const CLASSES = {
   orchestra: OrchestraGame,
   sculptor: SculptorGame,
   starcatcher: StarCatcherGame,
+  pegs: PegsGame,
+  delivery: DeliveryGame,
   echo: EchoGame,
   keeperduo: KeeperDuoGame,
   drums: DrumsGame,

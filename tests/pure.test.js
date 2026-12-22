@@ -5,8 +5,7 @@ import { OneEuro2, Smooth2, clamp, angleWrap, solveLinear } from '../js/core/uti
 import { recognize } from '../js/input/runes.js';
 import { BodyMotion } from '../js/input/body.js';
 import { TUNE } from '../js/input/tuning.js';
-import { CHALLENGERS, rankFor } from '../js/data/challengers.js';
-import { CATALOG, SCORED_GAMES } from '../js/games/catalog.js';
+import { CATALOG, SCORED_GAMES, GROUPS, medalFor } from '../js/games/catalog.js';
 
 const circle = (n = 60, r = 120, cx = 400, cy = 300) => Array.from({ length: n + 1 }, (_, i) => ({ x: cx + Math.cos((i / n) * Math.PI * 2) * r, y: cy + Math.sin((i / n) * Math.PI * 2) * r }));
 const triangle = () => {
@@ -96,15 +95,15 @@ test('tuning table: hysteresis bands are sane', () => {
   for (const [k, v] of Object.entries(TUNE)) assert.ok(Number.isFinite(v) && v > 0, k);
 });
 
-test('leaderboard: every scored game has Rival Spirit scores, and a top run can reach #1', () => {
+test('star goals: every scored game has three rising goals', () => {
   for (const g of SCORED_GAMES) {
-    for (const c of CHALLENGERS) assert.ok(c.scores[g.id] > 0, `${c.name} has a ${g.id} score`);
-    const top = Math.max(...CHALLENGERS.map((c) => c.scores[g.id]));
-    assert.equal(rankFor(g.id, top + 1), 1);
+    assert.ok(g.goals.length === 3 && g.goals[0] > 0 && g.goals[0] < g.goals[1] && g.goals[1] < g.goals[2], g.id);
+    assert.equal(medalFor(g.id, g.goals[2]), 3); assert.equal(medalFor(g.id, g.goals[0] - 1), 0);
   }
 });
 
-test('catalog ids are unique', () => {
-  const ids = CATALOG.map((g) => g.id);
+test('catalog: ids are unique and every game sits in a Home filter with captions', () => {
+  const ids = CATALOG.map((g) => g.id), groups = new Set(GROUPS.map((g) => g.id));
   assert.equal(new Set(ids).size, ids.length);
+  for (const g of CATALOG) { assert.ok(groups.has(g.group), g.id); assert.ok(g.moves.length && g.how && g.howMouse && g.blurb, g.id); }
 });

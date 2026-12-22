@@ -1,12 +1,13 @@
 // ---------------------------------------------------------------------------
 // End-to-end smoke test (no dependencies): serves the project, launches an
-// installed Chrome / Edge / Chromium headless, and drives every AETHERIA scene
+// installed Chrome / Edge / Chromium headless, and drives every PlayMagic scene
 // and game plus every Wonderland world over the DevTools protocol in mouse /
 // keyboard mode. Fails on any page error.
 //
 //   npm run e2e                     # BROWSER=/path/to/chrome to choose one
 //   npm run e2e -- --vision         # also runs MediaPipe in the vision worker (needs network)
 //   npm run e2e -- --shots=out/     # save screenshots
+//   npm run e2e -- --part=2/4       # a quarter of the games and worlds (run all four side by side)
 // ---------------------------------------------------------------------------
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, mkdtemp } from 'node:fs/promises';
@@ -81,7 +82,9 @@ const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, but
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await sleep(30); await mouse('mousePressed', x, y); await sleep(60); await mouse('mouseReleased', x, y); };
 const drag = async (x0, y0, x1, y1, steps = 8) => { await mouse('mouseMoved', x0, y0); await mouse('mousePressed', x0, y0); for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await sleep(16); } await mouse('mouseReleased', x1, y1); };
 const shot = async (name) => { if (!args.shots) return; await mkdir(args.shots, { recursive: true }); const r = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(join(args.shots, `${name}.png`), Buffer.from(r.result.data, 'base64')); };
+const [part, parts] = String(args.part || '1/1').split('/').map(Number), mine = (list) => list.filter((_, i) => i % parts === part - 1);
 const checks = [];
+const until = async (expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr)) return true; await sleep(50); } return false; };
 const expect = (name, ok, detail = '') => { checks.push({ name, ok: !!ok, detail }); console.log(`${ok ? '✔' : '✖'} ${name}${detail ? ` · ${detail}` : ''}`); };
 
 // ---------------------------------------------------------------- scenario
@@ -89,27 +92,27 @@ try {
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
 
-  phase = 'aetheria';
+  phase = 'home';
   await send('Page.navigate', { url: `${BASE}/` }); await sleep(3000);
-  const geo = await ev('aetheria.scenes.current.geo()');
-  await click(geo.mx, geo.my); await sleep(1600);
-  expect('intro → tutorial in mouse mode', (await ev('aetheria.scenes.name')) === 'initiation' && (await ev('aetheria.mode')) === 'fallback');
+  const middle = (sel) => ev(`(() => { const e = document.querySelector('${sel}'); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+  const press = async (sel) => { await middle(sel); await sleep(300); const m = await middle(sel); await click(m.x, m.y); };
+  await press('[data-act="mouse"]'); await sleep(1600);
+  expect('intro → tutorial in mouse mode', (await ev('playmagic.scenes.name')) === 'initiation' && (await ev('playmagic.mode')) === 'fallback');
   await key('Escape'); await sleep(1500);
-  expect('tutorial skip → Home', (await ev('aetheria.scenes.name')) === 'hub');
-  await sleep(1300);
-  expect('How to Play opens on the first Home visit', (await ev('aetheria.overlays.active')) === 'help');
+  expect('tutorial skip → Home', (await ev('playmagic.scenes.name')) === 'hub');
+  await ev("playmagic.overlays.open('help')"); await sleep(700);
   await drag(720, 650, 720, 300);
-  expect('overlay scrolls with a drag', (await ev("document.querySelector('#help .panel').scrollTop")) > 50);
-  await ev('aetheria.overlays.close()'); await sleep(500);
-  expect('closed overlays leave the accessibility tree', (await ev("getComputedStyle(document.getElementById('help')).visibility")) === 'hidden');
+  expect('overlay scrolls with a drag', (await ev("(() => { const o = document.getElementById('help'); return Math.max(o.scrollTop, o.querySelector('.panel').scrollTop); })()")) > 50);
+  await ev('playmagic.overlays.close()'); await sleep(500);
+  expect('closed overlays leave the accessibility tree', await until("getComputedStyle(document.getElementById('help')).visibility === 'hidden'"));
   await shot('home');
 
-  const games = await ev('Object.keys(aetheria.scenes.map).filter((k) => aetheria.scenes.map[k].isGame)');
-  for (const g of games) {
+  const games = await ev('Object.keys(playmagic.scenes.map).filter((k) => playmagic.scenes.map[k].isGame)');
+  for (const g of mine(games)) {
     phase = g;
-    await ev(`aetheria.actions.startGame('${g}')`); await sleep(1200);
-    await key('Enter'); await sleep(250);
-    const started = (await ev('aetheria.scenes.current.state')) === 'play';
+    await ev(`playmagic.actions.startGame('${g}')`); await until(`playmagic.scenes.name === '${g}' && !playmagic.scenes.trans && playmagic.scenes.current.stateT > 0.6`);
+    await key('Enter');
+    const started = await until("playmagic.scenes.current.state === 'play'", 1500);
     for (let i = 0; i < 3; i++) {
       await drag(300 + i * 250, 700, 800 - i * 100, 280, 6);
       await key(['ArrowLeft', 'ArrowRight', 'Space'][i], ' ');
@@ -117,62 +120,58 @@ try {
     }
     // the Kids Realm hotkey (K, also a Beat Bloom pad) must not leave a LIVE game
     let stayed = true;
-    if ((await ev('aetheria.scenes.current.state')) === 'play') { await key('KeyK'); await sleep(150); stayed = (await ev('location.pathname')) === '/'; }
+    if ((await ev('playmagic.scenes.current.state')) === 'play') { await key('KeyK'); await sleep(150); stayed = (await ev('location.pathname')) === '/'; }
     await send('Emulation.setDeviceMetricsOverride', { width: 760, height: 400, deviceScaleFactor: 1, mobile: false });
-    await ev("aetheria.scenes.current.state === 'play' && aetheria.scenes.current.finish()"); await sleep(1400);
+    await ev("playmagic.scenes.current.state === 'play' && playmagic.scenes.current.finish()"); await sleep(1400);
     await key('Enter'); await sleep(400);
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
-    await key('Escape'); await sleep(1100);
-    expect(`game ${g}`, started && stayed && (await ev('aetheria.scenes.name')) === 'hub');
+    await key('Escape');
+    const home = await until("playmagic.scenes.name === 'hub' && !playmagic.scenes.trans");
+    expect(`game ${g}`, started && stayed && home, [!started && 'did not start', !stayed && 'K left the game', !home && 'Esc did not go Home'].filter(Boolean).join(', '));
   }
 
   phase = 'daily';
-  const db = await ev("(() => { const b = document.querySelector('.daily-btn').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()");
-  await click(db.x, db.y); await sleep(1300);
-  expect('daily challenge starts today\u2019s game', (await ev('aetheria.daily?.game')) === (await ev('aetheria.scenes.name')));
+  await press('.daily'); await sleep(1300);
+  expect('daily challenge starts today\u2019s game', (await ev('playmagic.daily?.game')) === (await ev('playmagic.scenes.name')));
   await key('Escape'); await sleep(1100);
 
   phase = 'sculptor-undo';
-  await ev("aetheria.actions.startGame('sculptor')"); await sleep(1200); await key('Enter'); await sleep(250);
+  await ev("playmagic.actions.startGame('sculptor')"); await sleep(1200); await key('Enter'); await sleep(250);
   await key('Space', ' '); await sleep(70); await key('Space', ' '); await sleep(250);
-  const cleared = await ev('aetheria.scenes.current.bodies.length');
+  const cleared = await ev('playmagic.scenes.current.bodies.length');
   await hold('KeyU', 120); await sleep(150);
-  expect('Gravity Sculptor clear + undo', cleared === 0 && (await ev('aetheria.scenes.current.bodies.length')) > 0);
+  expect('Gravity Sculptor clear + undo', cleared === 0 && (await ev('playmagic.scenes.current.bodies.length')) > 0);
   await key('Escape'); await sleep(1100);
 
   phase = 'particles-gl';
-  expect('WebGL particle renderer active (or cleanly fell back)', (await ev('typeof aetheria.particles.gl === "object"')));
+  expect('WebGL particle renderer active (or cleanly fell back)', (await ev('typeof playmagic.particles.gl === "object"')));
 
   if (args.vision) {
     phase = 'vision-worker';
-    const r = await ev(`new Promise((done) => {
-      const w = new Worker('/js/input/vision.worker.js', { type: 'module' }), t0 = performance.now();
-      const fail = (m) => { w.terminate(); done({ ok: false, m }); };
-      setTimeout(() => fail('timeout'), 90000);
-      w.onmessage = async (e) => {
-        if (e.data.type === 'error') return fail(e.data.message);
-        if (e.data.type === 'ready') {
-          const c = new OffscreenCanvas(640, 360), g = c.getContext('2d'); g.fillStyle = '#888'; g.fillRect(0, 0, 640, 360);
-          const bitmap = c.transferToImageBitmap();
-          w.postMessage({ type: 'detect', id: 1, bitmap, ts: 1, want: { face: true, pose: false } }, [bitmap]);
-        }
-        if (e.data.type === 'result') { w.terminate(); done({ ok: !e.data.error, m: e.data.error || ('init+detect ' + Math.round(performance.now() - t0) + ' ms, hands ' + (e.data.hand?.landmarks?.length ?? '?')) }); }
-      };
-      import('/wonderland/js/shared/vision-kit.js').then((k) => w.postMessage({ type: 'init', cdn: k.MP_CDN, models: k.MP_MODELS }));
-    })`);
+    const r = await ev(`(async () => {
+      const [{ Tracker }, { SOURCE }] = await Promise.all([import('/wonderland/js/shared/tracker.js'), import('/js/input/vision.js')]);
+      const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d'); g.fillStyle = '#888'; g.fillRect(0, 0, 640, 360);
+      const T = new Tracker(), t0 = performance.now();
+      try { await T.load(SOURCE); } catch (e) { return { ok: false, m: String(e) }; }
+      if (!T.worker) return { ok: false, m: 'tracking fell back to the main thread' };
+      const got = new Promise((d) => { T.onResult = d; }); T.start();
+      createImageBitmap(c).then((bitmap) => T.worker.postMessage({ type: 'frame', bitmap, ts: performance.now() + 1, want: { face: true, pose: false } }, [bitmap]));
+      const res = await Promise.race([got, new Promise((d) => setTimeout(d, 30000))]); T.close();
+      return { ok: !!res, m: 'worker load + first detection ' + Math.round(performance.now() - t0) + ' ms' };
+    })()`);
     expect('vision worker loads MediaPipe and runs a detection', r?.ok, r?.m);
   }
 
   phase = 'resume';
   await send('Page.navigate', { url: `${BASE}/?resume=hub` }); await sleep(3500);
-  expect('?resume=hub skips the start screen', (await ev('aetheria.scenes.name')) === 'hub');
+  expect('?resume=hub skips the start screen', (await ev('playmagic.scenes.name')) === 'hub');
 
   phase = 'wonderland';
   await send('Page.navigate', { url: `${BASE}/wonderland/` }); await sleep(3000);
   await click(720, 450); await sleep(1700);
   expect('Wonderland gate → Home', (await ev('wonderland.scenes.name')) === 'hub');
   await shot('wonderland');
-  for (const m of ['painter', 'boop', 'basket', 'monster', 'firefly', 'glider', 'symphony', 'breathe']) {
+  for (const m of mine(['painter', 'boop', 'basket', 'monster', 'firefly', 'glider', 'symphony', 'breathe'])) {
     phase = 'w-' + m;
     await ev(`wonderland.scenes.go('${m}')`); await sleep(1300);
     for (let i = 0; i < 2; i++) { await drag(500 + i * 150, 420, 700 + i * 120, 520, 6); await key('Space', ' '); }
@@ -193,7 +192,7 @@ try {
   await ev("wonderland.settings.set('timeLimit', 0)");
   const b = await ev("(() => { const r = document.querySelector('.w-back').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
   await click(b.x, b.y); await sleep(700);
-  expect('a quick tap on ← AETHERIA does not leave', (await ev('location.pathname')) === '/wonderland/');
+  expect('a quick tap on ← PlayMagic does not leave', (await ev('location.pathname')) === '/wonderland/');
 } catch (e) {
   errors.push(`[${phase}] harness: ${e.stack || e}`);
 } finally {

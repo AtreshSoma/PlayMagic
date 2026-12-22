@@ -347,7 +347,7 @@ body[data-scene="hub"] #home { opacity: 1; visibility: visible; pointer-events: 
 }
 .det-art canvas { -webkit-mask-image: radial-gradient(farthest-side, #000 70%, transparent 100%); mask-image: radial-gradient(farthest-side, #000 70%, transparent 100%); }
 
-/* header actions: camera status + back to AETHERIA (mouse / touch / keyboard only,
+/* header actions: camera status + back to PlayMagic (mouse / touch / keyboard only,
    so a child's resting hand can never leave the portal by accident) */
 .top-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
 .w-back {

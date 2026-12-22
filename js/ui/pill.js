@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
-// Live gesture status pill (top centre). Two tiny dots show whether the
+// Live gesture status pill (bottom left, camera only). Two tiny dots show whether the
 // camera sees a hand and a face; beside them, the gesture recognised right
 // now ("Pinch", "Peace", "Left Wink", "Head Tilt"…). One-shot gestures flash
-// the pill brighter for a moment. With no camera it reads "Mouse & keys".
+// the pill brighter for a moment.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { ICONS } from './icons.js';
@@ -19,14 +19,14 @@ export class GesturePill {
 
   update() {
     const inp = app.input, g = inp.gest, cam = app.mode === 'camera';
-    this.el.classList.toggle('hidden', app.scenes.name === 'intro');
+    this.el.classList.toggle('hidden', !cam || app.scenes.name === 'intro');
     this.el.classList.toggle('camera', cam);
     if (cam) {
       this.dh.classList.toggle('on', inp.cameraHandsPresent);
       this.df.classList.toggle('on', inp.face.present);
     }
     const key = g.current;
-    const label = key ? GESTURE_INFO[key]?.[0] : cam ? (inp.cameraHandsPresent || inp.face.present ? 'Tracking' : 'Looking for you') : 'Mouse & keys';
+    const label = key ? GESTURE_INFO[key]?.[0] : cam ? (inp.cameraHandsPresent || inp.face.present ? 'I can see you' : 'Looking for you') : 'Mouse & keys';
     if (label !== this.shown) {
       this.shown = label;
       const icon = key ? GESTURE_INFO[key]?.[1] : null;

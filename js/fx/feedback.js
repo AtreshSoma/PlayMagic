@@ -10,9 +10,8 @@
 // Scenes may opt out via scene.allow = { swipe, runes, faceMagic, chimes, overlays }.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { RUNES } from '../input/runes.js';
 import { discover } from '../ui/discovery.js';
-import { clamp, approach, smoothstep, dist, rand, TAU } from '../core/util.js';
+import { clamp, approach, smoothstep, rand, TAU } from '../core/util.js';
 
 export class Feedback {
   constructor() {
@@ -32,7 +31,7 @@ export class Feedback {
     switch (e.type) {
       case 'pinchStart':
         app.fx.shockwave(e.x, e.y, { r1: 120 });
-        app.tapestry.ripple(e.x, e.y);
+        app.world.ripple(e.x, e.y);
         app.particles.emit({ x: e.x, y: e.y, count: 14, speed: [60, 200], life: [0.3, 0.7], size: [1.5, 3.5] });
         app.audio.pinch(e.x / W, e.y / H);
         if (e.primary) discover('pinch');
@@ -77,24 +76,23 @@ export class Feedback {
       case 'runeFail':
         app.fx.fizzle(e.pts);
         app.audio.fizzle();
-        app.fx.glyphFlash(e.x, e.y, 'THE RUNE UNRAVELS', '#b9b3ff');
         break;
       case 'blink':
         app.audio.tick(0, 0.2);
         break;
       case 'smile':
         if (allow.faceMagic === false) break;
-        { const p = this.facePoint(); app.fx.bloom(p.x, p.y); app.audio.bloom(); this.faceLabel('BLOOM'); app.fx.flash('#ffd479', 0.12); discover('smile'); }
+        { const p = this.facePoint(); app.fx.bloom(p.x, p.y); app.audio.bloom(); this.faceLabel('Lovely smile!'); app.fx.flash('#ffd479', 0.12); discover('smile'); }
         break;
       case 'mouthOpen':
         if (allow.faceMagic === false) break;
-        this.faceLabel('EXHALE');
+        this.faceLabel('Whoosh!');
         discover('mouth');
         app.audio.swell(app.audio.noteFromY(0.6), { vel: 0.25, dur: 1 });
         break;
       case 'brows':
         if (allow.faceMagic === false) break;
-        this.faceLabel('LEVITATE');
+        this.faceLabel('Up we go!');
         discover('brows');
         app.audio.levitate();
         break;
@@ -109,10 +107,10 @@ export class Feedback {
         this.zoomTick();
         break;
       case 'cmd': {
-        // During live play, letter hotkeys belong to the game (Beat Bloom's K pad used to open
-        // the Kids Realm mid-song). Esc, M and ? still work; the dock is always available.
+        if (app.scenes.name === 'intro' && e.name !== 'kids') break;
+        // During live play, letter hotkeys belong to the game (K is a pad in Beat Bloom). Esc, M, V and ? still work.
         const sc = app.scenes.current;
-        if (sc?.isGame && sc.state === 'play' && !['back', 'mute', 'help', 'confirm'].includes(e.name)) break;
+        if (sc?.isGame && sc.state === 'play' && !['back', 'mute', 'mirror', 'help', 'confirm'].includes(e.name)) break;
         if (e.name === 'grimoire') A.toggleGrimoire();
         else if (e.name === 'hall') A.toggleHall();
         else if (e.name === 'settings') A.toggleSettings();
@@ -147,7 +145,7 @@ export class Feedback {
     const W = app.W, H = app.H, th = app.theme, { shape, x, y } = e;
     const size = clamp(e.size || 220, 160, 520);
     app.fx.runeGhost(shape, x, y, size);
-    app.tapestry.ripple(x, y);
+    app.world.ripple(x, y);
     if (shape === 'circle') {
       app.fx.shield(x, y, size);
       app.particles.impulse(x, y, Math.max(W, H), 650);
@@ -176,8 +174,7 @@ export class Feedback {
       });
     }
     app.audio.rune(shape);
-    app.hud.toast(RUNES[shape].name, RUNES[shape].glyph, 1600);
-    app.store.addTotal('runes');
+        app.store.addTotal('runes');
     app.fx.flash(th.accent, 0.22);
   }
 
@@ -204,7 +201,7 @@ export class Feedback {
           rand(1, 2.2), rand(1.5, 4), th.particles[(Math.random() * th.particles.length) | 0], th.kind, 0.1, 0.955, 1);
       }
     }
-    app.audio.setExhale(m > 0.22 ? (m - 0.2) / 0.8 : 0, th.exhale);
+    app.audio.setExhale(m > 0.22 ? (m - 0.2) / 0.8 : 0, 'stardust');
 
     // Head tilt → gravity vector
     const target = allow.tilt === false ? 0 : clamp(inp.vals.tilt, -0.7, 0.7) * 1.25;

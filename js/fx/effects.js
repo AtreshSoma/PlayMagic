@@ -45,7 +45,7 @@ export class Effects {
     });
   }
 
-  text(x, y, str, { color = '#ffffff', size = 22, dur = 1.1, rise = 40, font = 'Cinzel', weight = 600 } = {}) {
+  text(x, y, str, { color = '#ffffff', size = 22, dur = 1.1, rise = 40, font = 'Cinzel', weight = 800 } = {}) {
     // Drawn from the cached glow-text sprite and scaled for the pop, instead of a live
     // shadowBlur (one of the most expensive canvas operations) on every popup, every frame.
     this.add(dur, (ctx, p) => {
@@ -211,6 +211,6 @@ export class Effects {
 
   /** Small label that pops near a body part when a facial trigger fires. */
   glyphFlash(x, y, label, color = app.theme.accent) {
-    this.text(x, y, label, { color, size: 13, dur: 1, rise: 28, font: 'Inter', weight: 600 });
+    this.text(x, y, label, { color, size: 26, dur: 1, rise: 28 });
   }
 }

@@ -1,33 +1,57 @@
 // ---------------------------------------------------------------------------
 // Shared game scaffolding.
-//   intro    3-second visual-only onboarding: animated gesture signifiers
-//            (plus keycaps for keyboard players) and a radial countdown ring.
+//   intro    a short card of the moves: animated gesture pictures, a few words
+//            each (plus keycaps for keyboard players) and a countdown ring.
 //            Pinch, click, thumbs up, nod, Space or Enter starts at once.
 //   play     score / combo / lives / time HUD (kept to the top edge)
 //   results  glass panel with Play again / Home orbs. Thumbs up (or Enter) plays
-//            again; a head shake goes back Home.
-// Leaving mid-game is the dock's Home button (pinch-hold for hands).
+//            again; a head shake goes back Home. Scores earn bronze, silver and
+//            gold stars (goals in games/catalog.js).
+// Home and Pause sit top-left during play (ui/back.js).
 //
 // Subclasses set: duration (Infinity = sandbox), maxLives (0 = none),
 // cues [{ cue, key }], allow flags, and override reset / play / draw*.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { rankFor } from '../data/challengers.js';
 import { recordDaily } from '../core/daily.js';
-import { GAMES } from './catalog.js';
+import { GAMES, MEDALS, medalFor, label } from './catalog.js';
 import { drawOrb, glassPanel, glowText, drawCredit } from '../ui/draw.js';
+import { star } from '../fx/world.js';
 import { drawCue, drawKey, CUE_FOR_ICON } from '../ui/signifiers.js';
-import { verb } from '../ui/hud.js';
-import { TAU, rgba, clamp, fmt, approach, easeOutBack } from '../core/util.js';
+import { touching } from '../ui/hud.js';
+import { TAU, clamp, fmt, approach, easeOutBack } from '../core/util.js';
 
-export const ONBOARD_SECONDS = 3;
+export const ONBOARD_SECONDS = 4;
 /** Top of the in-game HUD, just below the gesture status pill. */
-export const HUD_Y = 58;
+export const HUD_Y = 30;
 /** Baseline for a game's own small status line under the score. */
-export const HUD_SUB_Y = HUD_Y + 84;
-/** Combo callouts sit below the score, chain line and each game's status line, never on top of them. */
-const comboY = () => Math.max(app.H * 0.22, HUD_SUB_Y + 58);
-// A natural camera blink happens every few seconds, so only the keyboard's Space "blink" starts a round.
+export const HUD_SUB_Y = HUD_Y + 52;
+// What the hint line says when a child plays with a finger.
+const TOUCH = {
+  kingdom: ['swipe', 'Hold an arrow to <b>run</b>, tap to <b>jump</b><small>Jump again in the air for a double jump</small>'],
+  delivery: ['swipe', '<b>Slide a finger</b> up and down to fly<small>Each new tap drops a present</small>'],
+  pegs: ['pinch', '<b>Touch, pull back, let go</b><small>Pop every golden peg</small>'],
+  slice: ['swipe', '<b>Swipe a finger</b> through the fruit<small>Keep away from the dark bombs</small>'],
+  rails: ['swipe', '<b>Swipe</b> left or right to switch lines<small>Swipe up to jump, down to slide</small>'],
+  rally: ['swipe', 'Hold an arrow to <b>steer</b><small>The kart drives itself. The spark button uses your item</small>'],
+  runner: ['swipe', '<b>Touch a side</b> to move there<small>Every tap also jumps</small>'],
+  beat: ['pinch', '<b>Tap each pad</b> as its ring closes'],
+  keeper: ['pinch', '<b>Touch the ring</b> as the comet lands<small>Use the arrows to dodge dark meteors</small>'],
+  starcatcher: ['pinch', '<b>Tap a side</b> to catch its star<small>Tap the middle for your shield</small>'],
+  lightmirror: ['pinch', '<b>Drag the mirror</b>. It turns to the crystal by itself<small>Lift your finger to leave it there</small>'],
+  gate: ['pinch', '<b>Tap the matching picture</b> below'],
+  weaver: ['pinch', '<b>Tap</b> the stars, <b>sweep</b> the dark shards away'],
+  orchestra: ['pinch', 'Slide on the <b>left</b> for chords, on the <b>right</b> for melody'],
+  sculptor: ['pinch', '<b>Drag and let go</b> to launch a planet'],
+  archer: ['pinch', '<b>Touch, pull back, let go</b><small>The further you pull, the faster the arrow</small>'],
+  drums: ['pinch', '<b>Tap the drums</b>. Use as many fingers as you like'],
+  puppets: ['pinch', '<b>Tap an animal</b> at the top, then slide your finger'],
+  keeperduo: ['pinch', '<b>Touch the rings</b> as the comets land<small>Two players can share the screen</small>'],
+  echo: ['pinch', '<b>Watch</b>, then tap the pictures in the same order'],
+};
+/** Streak callouts sit below the score and each game's status line, never on top of them. */
+const comboY = () => Math.max(app.H * 0.22, HUD_SUB_Y + 62);
+// Everyone blinks every few seconds, so only the keyboard's Space "blink" starts a round.
 const START_EVENTS = new Set(['thumbsUp', 'nod']);
 
 export class GameBase {
@@ -67,34 +91,32 @@ export class GameBase {
   playCoach() { return null; }
   coach() {
     if (this.state === 'intro') return null; // onboarding is visual-only
-    // short windows: the coach would sit on the Play again / Home orbs, and the card says it all
-    if (this.state === 'results' && app.H < 620) return null;
-    if (this.state === 'results') return app.mode === 'camera'
-      ? { icon: 'thumbsUp', html: `<b>Thumbs up</b> or ${verb().toLowerCase()} to play again<small>Shake your head to go back</small>` }
-      : { icon: 'pinch', html: '<b>Click Play again</b> or press <b>Enter</b><small>Esc goes back Home</small>' };
-    return this.playCoach();
+    // short windows: the hint would sit on the Play again / Home buttons, and the card says it all
+    if (this.state === 'results') return app.mode === 'camera' && app.H >= 620 ? { icon: 'thumbsUp', html: '<b>Thumbs up</b> to play again<small>Shake your head to go Home</small>' } : null;
+    const tip = touching() && TOUCH[this.id];
+    return tip ? { icon: tip[0], html: tip[1] } : this.playCoach();
   }
 
   hit() {
     this.combo++;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     if (this.combo % 5 === 0) {
-      app.fx.text(app.W / 2, comboY(), `Combo ×${this.mult}`, { color: this.accent, size: 30, dur: 1.4 });
+      if (!this.quietCombo) app.fx.text(app.W / 2, comboY(), `${this.combo} in a row!  ×${this.mult}`, { color: this.accent, size: 34, dur: 1.4 });
       app.fx.flash(this.accent, 0.18);
-      app.tapestry.ripple(app.W / 2, app.H / 2);
+      app.world.ripple(app.W / 2, app.H / 2);
     }
   }
   breakCombo() {
-    if (this.combo >= 5) app.fx.text(app.W / 2, comboY(), 'combo lost', { color: '#b9b3ff', size: 15, font: 'Inter', weight: 500 });
+    if (this.combo >= 5) app.fx.text(app.W / 2, comboY(), 'Start a new streak!', { color: '#ffffff', size: 24 });
     this.combo = 0;
   }
   loseLife(x, y) {
     this.lives--;
     this.breakCombo();
-    app.fx.flash('#5b16ff', 0.35);
+    app.fx.flash('#ff5d73', 0.25);
     app.fx.shake = 1;
     app.audio.miss();
-    if (x !== undefined) app.fx.text(x, y, '−1 life', { color: '#c9a8ff', size: 16, font: 'Inter', weight: 600 });
+    if (x !== undefined) app.fx.text(x, y, 'Oops!', { color: '#ffffff', size: 24 });
   }
 
   update(dt) {
@@ -115,9 +137,9 @@ export class GameBase {
       return;
     }
     if (this.state === 'results') {
-      const W = app.W, H = app.H, k = this.uiScale(), y = H / 2 + 70 * k;
-      this.againSt = ui.target(this.id + '-again', W / 2 - 110 * k, y, 32 * k, { dwell: 0.7, tip: 'play again' });
-      this.homeSt = ui.target(this.id + '-home', W / 2 + 110 * k, y, 32 * k, { dwell: 0.7, tip: 'go back' });
+      const W = app.W, H = app.H, k = this.uiScale(), y = H / 2 + 96 * k;
+      this.againSt = ui.target(this.id + '-again', W / 2 - 92 * k, y, 38 * k, { tip: 'play again' });
+      this.homeSt = ui.target(this.id + '-home', W / 2 + 92 * k, y, 38 * k, { tip: 'go back' });
       // Only deliberate signals act here. Swipes and nods happen naturally as a round ends
       // (Comet Slice, Neon Rails), so they no longer replay or leave by accident.
       if (this.stateT > 1.2) {
@@ -150,30 +172,25 @@ export class GameBase {
   }
 
   drawTrackPause(ctx) {
-    const W = app.W, H = app.H, need = this.trackNeeds, back = this.resumeT > 0;
-    const pw = Math.min(420, W - 32), ph = 150, x = (W - pw) / 2, y = H * 0.5 - ph / 2;
-    ctx.save(); ctx.fillStyle = 'rgba(8, 6, 28, 0.5)'; ctx.fillRect(0, 0, W, H); ctx.restore();
-    glassPanel(ctx, x, y, pw, ph, { r: 24, fill: 0.85 });
-    drawCue(ctx, need === 'face' ? 'bodyStep' : 'open', x + 62, y + ph / 2, 26, app.t, { accent: this.accent });
-    const title = back ? 'Welcome back!' : 'Paused';
-    const sub = back ? 'Resuming…' : need === 'face' ? 'Step back into view so the camera sees you' : need === 'hand' ? 'Raise your hand so the camera can see it' : 'Come back into view to keep playing';
-    glowText(ctx, title, x + 118, y + 56, { size: 22, align: 'left', glow: this.accent });
-    glowText(ctx, sub, x + 118, y + 90, { size: 13, font: 'Inter', weight: 500, align: 'left', color: 'rgba(255,255,255,0.8)', blur: 0 });
-    if (back) {
-      ctx.save(); ctx.strokeStyle = this.accent; ctx.lineWidth = 3; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(x + 62, y + ph / 2, 40, -Math.PI / 2, -Math.PI / 2 + clamp(this.resumeT / 0.9) * TAU); ctx.stroke(); ctx.restore();
-    }
+    const W = app.W, H = app.H, need = this.trackNeeds, back = this.resumeT > 0, pw = Math.min(460, W - 32), ph = 150, x = (W - pw) / 2, y = H / 2 - ph / 2;
+    ctx.save(); ctx.fillStyle = 'rgba(8, 10, 40, 0.5)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    glassPanel(ctx, x, y, pw, ph, { r: 32 });
+    drawCue(ctx, need === 'face' ? 'bodyStep' : 'open', x + 66, y + ph / 2, 28, app.t, { accent: this.accent });
+    glowText(ctx, back ? 'Welcome back!' : 'Where did you go?', x + 124, y + 58, { size: 24, weight: 900, align: 'left', blur: 0 });
+    const say = back ? 'Here we go again' : need === 'face' ? 'Step back so the camera sees you' : need === 'hand' ? 'Hold up your hand to carry on' : 'Step back into the picture';
+    glowText(ctx, say, x + 124, y + 92, { size: 16, font: 'Inter', weight: 600, align: 'left', blur: 0 });
+    if (back) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x + 66, y + ph / 2, 46, -Math.PI / 2, -Math.PI / 2 + clamp(this.resumeT / 0.9) * TAU); ctx.stroke(); ctx.restore(); }
   }
 
   finish() {
     this.state = 'results'; this.stateT = 0;
     const r = app.store.recordScore(this.id, this.score, { combo: this.bestCombo });
-    this.result = { ...r, rank: rankFor(this.id, this.score) };
+    const medal = medalFor(this.id, this.score), goal = (this.meta.goals || [])[medal];
+    this.result = { ...r, medal, next: goal ? `${fmt(goal)} for ${MEDALS[medal + 1].toLowerCase()}` : 'Gold! The top star' };
     // Daily Challenge run: count it toward today's star
     if (app.daily?.game === this.id) {
-      this.result.daily = recordDaily(app.store.data.daily, app.daily, this.score);
-      app.store.save();
-      if (this.result.daily.earned) { app.audio.victory(); app.fx.text(app.W / 2, app.H * 0.2, 'Daily star earned! ★', { color: '#ffe27a', size: 30, dur: 2 }); }
+      this.result.daily = recordDaily(app.store.data.daily, app.daily, this.score); app.store.save();
+      if (this.result.daily.earned) { app.audio.victory(); app.fx.text(app.W / 2, app.H * 0.12, 'You won today’s star!', { color: '#ffe27a', size: 32, dur: 2.4 }); }
     }
     if (r.isBest && this.score > 0) { app.audio.victory(); app.fx.flash(this.accent, 0.4); }
     else app.audio.select();
@@ -181,78 +198,75 @@ export class GameBase {
   }
 
   drawFront(ctx) {
-    const W = app.W, H = app.H;
     if (this.state === 'play') this.drawHud(ctx);
     if (this.state === 'intro') this.drawIntro(ctx);
     if (this.state === 'results') this.drawResults(ctx);
-    if (app.overlays.active && this.state === 'play') glowText(ctx, 'PAUSED', W / 2, H * 0.14, { size: 14, font: 'Inter', spacing: 4 });
-    else if (this.trackPaused && this.state === 'play') this.drawTrackPause(ctx);
+    if (this.trackPaused && this.state === 'play' && !app.overlays.active) this.drawTrackPause(ctx);
   }
 
-  /** Top HUD (below the gesture pill): thin time bar, score, combo; lives top-right. */
+  /** Top HUD: score in the middle with a thin time bar under it; hearts top-right. */
   drawHud(ctx) {
-    const W = app.W, acc = this.accent, Y = HUD_Y;
-    glowText(ctx, fmt(this.score), W / 2, Y + 30, { size: 32, spacing: 1, glow: acc });
-    if (this.combo > 1 && this.showChain !== false) glowText(ctx, `${this.combo} chain · ×${this.mult}`, W / 2, Y + 60, { size: 12, font: 'Inter', weight: 600, spacing: 2, color: acc, blur: 8 });
+    const W = app.W, Y = HUD_Y;
+    glowText(ctx, fmt(this.score), W / 2, Y + 8, { size: 40, weight: 900, blur: 0 });
     if (Number.isFinite(this.duration)) {
-      const p = clamp(this.time / this.duration), w = Math.min(W * 0.4, 420);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = rgba('#ffffff', 0.1); ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(W / 2 - w / 2, Y); ctx.lineTo(W / 2 + w / 2, Y); ctx.stroke();
-      ctx.strokeStyle = rgba(this.time < 10 ? '#ff7a9a' : acc, 0.9);
-      ctx.beginPath(); ctx.moveTo(W / 2 - (w / 2) * p, Y); ctx.lineTo(W / 2 + (w / 2) * p, Y); ctx.stroke();
-      ctx.restore();
+      const p = clamp(this.time / this.duration), w = Math.min(W * 0.3, 260), y = Y + 34;
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(10,14,50,.35)'; ctx.beginPath(); ctx.moveTo(W / 2 - w / 2, y); ctx.lineTo(W / 2 + w / 2, y); ctx.stroke();
+      ctx.strokeStyle = this.time < 10 ? '#ff6b7a' : '#ffffff'; ctx.beginPath(); ctx.moveTo(W / 2 - w / 2, y); ctx.lineTo(W / 2 - w / 2 + w * p, y); ctx.stroke(); ctx.restore();
     }
+    if (this.combo > 1 && !this.quietCombo) glowText(ctx, `${this.combo} in a row${this.mult > 1 ? `  ×${this.mult}` : ''}`, W / 2, HUD_SUB_Y + 24, { size: 18, weight: 800, color: '#ffe08a', blur: 0 });
     for (let i = 0; i < this.maxLives; i++) {
-      const x = W - 32 - i * 20, y = 32, on = i < this.lives; // top-right (the Home button sits top-left)
-      ctx.save();
-      ctx.translate(x, y); ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = on ? rgba(acc, 0.95) : rgba('#ffffff', 0.12);
-      ctx.fillRect(-5, -5, 10, 10);
-      ctx.restore();
+      const x = W - (W < 500 ? 24 + i * 25 : 34 + i * 32), y = 34, r = 11, on = i < this.lives;
+      ctx.save(); ctx.translate(x, y); if (on && this.lives === 1) ctx.scale(1 + 0.1 * Math.sin(app.t * 7), 1 + 0.1 * Math.sin(app.t * 7));
+      ctx.fillStyle = on ? '#ff5d73' : 'rgba(10,14,50,.35)'; ctx.strokeStyle = on ? '#ffffff' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(0, r); ctx.bezierCurveTo(-r * 1.9, -r * 0.3, -r * 0.9, -r * 1.5, 0, -r * 0.45); ctx.bezierCurveTo(r * 0.9, -r * 1.5, r * 1.9, -r * 0.3, 0, r); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
     }
   }
+
+  /** One quiet line under the score. */
+  subHud(ctx, text, color = '#ffffff') { glowText(ctx, text, app.W / 2, HUD_SUB_Y, { size: 16, font: 'Inter', weight: 700, color, blur: 0 }); }
 
   /** The cue list, deriving from legacy rules when a game has none. */
   getCues() {
     // A cue marked `cam` is a camera-only move (head tilt, two palms): mouse players just don't see it.
-    if (this.cues) return app.mode === 'camera' ? this.cues : this.cues.filter((c) => !c.cam);
-    return this.rules.map(([icon]) => ({ cue: CUE_FOR_ICON[icon] || icon, key: '' }));
+    // Each cue keeps its own caption from the catalog, whichever ones are shown.
+    const cam = app.mode === 'camera', list = this.cues || this.rules.map(([icon]) => ({ cue: CUE_FOR_ICON[icon] || icon, key: '' }));
+    return list.map((c, i) => ({ ...c, say: this.meta.moves?.[i] })).filter((c) => cam || !c.cam);
   }
 
-  /** 3-second visual onboarding card: big looping signifiers + countdown ring. */
+  /** The moves, as looping pictures with a few words each, and a countdown ring. */
   drawIntro(ctx) {
-    const W = app.W, H = app.H, cues = this.getCues(), n = Math.max(1, cues.length);
-    const cam = app.mode === 'camera', acc = this.accent;
-    const a = clamp(this.stateT * 4), s = easeOutBack(clamp(this.stateT * 3));
-    const cell = clamp(Math.min(W - 48, 760) / n, 120, 200), pw = cell * n + 40, ph = cell + (cam ? 70 : 104);
-    const x = (W - pw) / 2, y = H / 2 - ph / 2;
-    // fit narrow / short windows (the card plus its countdown ring below)
-    const fit = Math.min(1, (W - 24) / pw, (H - 24) / (ph + 80));
-    ctx.save();
-    ctx.translate(W / 2, H / 2); ctx.scale(fit, fit); ctx.translate(-W / 2, -H / 2);
+    const W = app.W, H = app.H, cues = this.getCues(), n = Math.max(1, cues.length), cam = app.mode === 'camera', acc = this.accent;
+    const a = clamp(this.stateT * 4), s = easeOutBack(clamp(this.stateT * 3)), stack = W < 560;
+    const cw = stack ? Math.min(W - 40, 360) : clamp((W - 60) / n, 150, 220), ch = stack ? 92 : cam ? 214 : 252;
+    const pw = stack ? cw : cw * n + 36, ph = 84 + (stack ? ch * n : ch), x = (W - pw) / 2, y = (H - ph) / 2 - 20, k0 = cam ? 0 : 1;
+    // fit narrow and short windows (the card plus its countdown ring below)
+    const fit = Math.min(1, (W - 24) / pw, (H - 24) / (ph + 100));
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(fit, fit); ctx.translate(-W / 2, -H / 2);
     ctx.save();
     ctx.translate(W / 2, H / 2); ctx.scale(0.92 + 0.08 * s, 0.92 + 0.08 * s); ctx.translate(-W / 2, -H / 2);
-    glassPanel(ctx, x, y, pw, ph, { alpha: a, r: 28 });
-    glowText(ctx, this.title.toUpperCase(), W / 2, y + 34, { size: 13, font: 'Inter', weight: 600, spacing: 4, color: acc, glow: acc, blur: 8, alpha: a });
+    glassPanel(ctx, x, y, pw, ph, { alpha: a, r: 32 });
+    glowText(ctx, label(this.meta, app.themeKey).name || this.title, W / 2, y + 44, { size: 30, weight: 900, alpha: a, blur: 0 });
     cues.forEach((c, i) => {
-      const cx = x + 20 + cell * (i + 0.5), cy = y + 54 + cell * 0.48;
-      drawCue(ctx, c.cue, cx, cy, cell * 0.27, app.t + i * 0.35, { alpha: a, accent: acc });
-      if (!cam && c.key) drawKey(ctx, c.key, cx, y + cell + 76, 24, { alpha: a * 0.9 });
+      const text = (!cam && touching() && c.say?.[2]) || c.say?.[k0] || '';
+      if (stack) {
+        const cy = y + 84 + ch * i + ch / 2 - 8;
+        drawCue(ctx, c.cue, x + 54, cy, 24, app.t + i * 0.35, { alpha: a, accent: acc });
+        glowText(ctx, text, x + 104, cy - (cam || touching() || !c.key ? 0 : 13), { size: 16, font: 'Inter', weight: 600, align: 'left', alpha: a, blur: 0 });
+        if (!cam && c.key) drawKey(ctx, c.key, x + 146, cy + 15, 22, { alpha: a });
+        return;
+      }
+      const cx = x + 18 + cw * (i + 0.5), cy = y + 146;
+      drawCue(ctx, c.cue, cx, cy, 46, app.t + i * 0.35, { alpha: a, accent: acc });
+      wrap(text, 20).forEach((ln, k) => glowText(ctx, ln, cx, y + 226 + k * 21, { size: 16, font: 'Inter', weight: 600, alpha: a, blur: 0 }));
+      if (!cam && c.key) drawKey(ctx, c.key, cx, y + ph - 44, 26, { alpha: a });
     });
     ctx.restore();
-    // countdown ring
-    const p = clamp(this.stateT / ONBOARD_SECONDS), rx = W / 2, ry = y + ph + 38;
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = rgba('#ffffff', 0.12); ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(rx, ry, 14, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = acc;
-    ctx.beginPath(); ctx.arc(rx, ry, 14, -Math.PI / 2, -Math.PI / 2 + p * TAU); ctx.stroke();
-    ctx.restore();
-    drawCue(ctx, cam ? 'thumbsUp' : 'pinch', rx + 44, ry, 11, app.t, { alpha: a * 0.7, glow: false });
+    const p = clamp(this.stateT / ONBOARD_SECONDS), ry = y + ph + 40;
+    ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round'; ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(10,14,50,.4)'; ctx.beginPath(); ctx.arc(W / 2, ry, 18, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.arc(W / 2, ry, 18, -Math.PI / 2, -Math.PI / 2 + p * TAU); ctx.stroke(); ctx.restore();
+    glowText(ctx, String(Math.max(1, Math.ceil(ONBOARD_SECONDS - this.stateT))), W / 2, ry + 1, { size: 17, weight: 900, alpha: a, blur: 0 });
     ctx.restore();
   }
 
@@ -260,41 +274,35 @@ export class GameBase {
    * Scale for the canvas-drawn cards (onboarding, results) so they always fit: they were laid
    * out at fixed sizes and slid off-screen below ~430 px of height (landscape phones, split view).
    */
-  uiScale() { return clamp(Math.min((app.H - 24) / 440, (app.W - 24) / 540), 0.55, 1); }
+  uiScale() { return clamp((app.H - 24) / 440, 0.55, 1); }
 
   drawResults(ctx) {
-    const W = app.W, H = app.H, k = this.uiScale();
-    const a = clamp(this.stateT * 2.5);
-    // dim the paused game behind the panel so the results read cleanly
-    // (frozen fruit, bombs and comets must never read as extra buttons between the orbs)
-    ctx.save(); ctx.fillStyle = `rgba(8, 6, 28, ${0.74 * a})`; ctx.fillRect(0, 0, W, H); ctx.restore();
-    ctx.save();
-    ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
-    this.drawResultsCard(ctx, a, k);
-    ctx.restore();
-  }
-
-  drawResultsCard(ctx, a, k) {
-    const W = app.W, H = app.H, pw = Math.min(520, (W - 32) / k), ph = 380, x = (W - pw) / 2, y = H / 2 - 210;
-    const r = this.result, acc = this.accent;
-    glassPanel(ctx, x, y, pw, ph, { alpha: a, r: 28, fill: 0.9 });
-    glowText(ctx, this.resultTitle?.() || 'ROUND COMPLETE', W / 2, y + 42, { size: 13, font: 'Inter', weight: 600, spacing: 4, alpha: a, color: acc, glow: acc });
-    glowText(ctx, fmt(this.score), W / 2, y + 104, { size: 60, spacing: 1, alpha: a, blur: 30, glow: acc });
-    const line2 = r.isBest && this.score > 0 ? 'NEW PERSONAL BEST' : `Personal best ${fmt(Math.max(r.prev, this.score))}`;
-    glowText(ctx, line2, W / 2, y + 152, { size: r.isBest ? 13 : 16, font: 'Inter', weight: 600, spacing: r.isBest ? 3 : 0, alpha: a, color: r.isBest ? acc : '#fff', blur: 0 });
-    glowText(ctx, `#${r.rank} among the Rival Spirits  ·  best combo ${this.bestCombo}`, W / 2, y + 184, { size: 15, font: 'Inter', weight: 400, alpha: a * 0.75, blur: 0 });
-    if (r.daily) {
-      const d = r.daily, txt = d.earned ? `★ DAILY STAR EARNED · ${d.streak}-day streak` : d.done ? `★ Today's star is yours · best ${fmt(d.best)}` : `Daily target ${fmt(d.target)} · today's best ${fmt(d.best)}`;
-      glowText(ctx, txt, W / 2, y + 212, { size: 13, font: 'Inter', weight: 700, spacing: 1, alpha: a, color: d.done ? '#ffe27a' : '#ffffff', blur: d.earned ? 10 : 0, glow: '#ffe27a' });
-    } else if (this.resultExtra) glowText(ctx, this.resultExtra(), W / 2, y + 210, { size: 14, font: 'Inter', weight: 400, alpha: a * 0.65, blur: 0 });
+    const W = app.W, H = app.H, k = this.uiScale(), pw = Math.min(480, (W - 32) / k), ph = 420, x = (W - pw) / 2, y = H / 2 - 216;
+    const a = clamp(this.stateT * 2.5), r = this.result, acc = this.accent, by = H / 2 + 96;
+    ctx.save(); ctx.fillStyle = `rgba(8, 10, 40, ${0.6 * a})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
+    glassPanel(ctx, x, y, pw, ph, { alpha: a, r: 36 });
+    glowText(ctx, this.resultTitle?.() || 'Well played!', W / 2, y + 46, { size: 24, weight: 800, alpha: a, blur: 0 });
+    // three stars pop in one after another
+    ['#e09a5c', '#dfe7f5', '#ffcf3d'].forEach((c, i) => {
+      const z = easeOutBack(clamp((this.stateT - 0.35 - i * 0.28) * 3)), on = i < r.medal, R = i === 1 ? 40 : 33, sx = W / 2 + (i - 1) * 88, sy = y + 112 - (i === 1 ? 8 : 0);
+      ctx.save(); ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.fillStyle = 'rgba(255,255,255,.14)'; star(ctx, sx, sy, R, 0.52);
+      if (on && z > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 * a; ctx.drawImage(app.particles.spriteCanvas(c), sx - R * 2, sy - R * 2, R * 4, R * 4); ctx.restore(); ctx.fillStyle = c; star(ctx, sx, sy, R * z, 0.52); }
+      ctx.restore();
+    });
+    glowText(ctx, fmt(this.score), W / 2, y + 194, { size: 60, weight: 900, alpha: a, blur: 0 });
+    const best = r.isBest && this.score > 0;
+    glowText(ctx, best ? 'New personal best!' : `Your best is ${fmt(Math.max(r.prev, this.score))}`, W / 2, y + 240, { size: 17, font: 'Inter', weight: 700, alpha: a, color: best ? acc : '#ffffff', blur: 0 });
+    const d = r.daily, day = d && (d.earned ? `Today’s star is yours! ${d.streak > 1 ? `${d.streak} days in a row` : ''}` : d.done ? 'You already have today’s star' : `Today’s star needs ${fmt(d.target)}`);
+    glowText(ctx, day || (this.resultExtra ? this.resultExtra() : r.next), W / 2, y + 264, { size: 14, font: 'Inter', weight: day ? 700 : 500, color: d?.done ? '#ffe27a' : '#ffffff', alpha: day ? a : a * 0.8, blur: 0 });
     if (this.credit) drawCredit(ctx, this.credit, x + pw - 22, y + ph - 14, { size: 17, alpha: a * 0.8, align: 'right' });
     if (this.againSt) {
-      drawOrb(ctx, W / 2 - 110, H / 2 + 70, 32, this.againSt, { glyph: '↻', label: 'Play again', glyphSize: 26, color: acc });
-      drawOrb(ctx, W / 2 + 110, H / 2 + 70, 32, this.homeSt, { glyph: '⌂', label: 'Home', glyphSize: 24, color: acc });
-      if (app.mode === 'camera') {
-        drawCue(ctx, 'thumbsUp', W / 2 - 110, H / 2 + 136, 12, app.t, { alpha: a * 0.6, glow: false });
-        drawCue(ctx, 'shake', W / 2 + 110, H / 2 + 136, 12, app.t, { alpha: a * 0.6, glow: false });
-      }
+      drawOrb(ctx, W / 2 - 92, by, 38, this.againSt, { icon: 'again', label: 'Play again', primary: true, alpha: a });
+      drawOrb(ctx, W / 2 + 92, by, 38, this.homeSt, { icon: 'home', label: 'Home', alpha: a });
     }
+    ctx.restore();
   }
 }
+
+/** Break a caption into lines of about n characters. */
+function wrap(text, n) { const out = ['']; for (const w of text.split(' ')) { if (out[out.length - 1] && (out[out.length - 1] + ' ' + w).length > n) out.push(w); else out[out.length - 1] = (out[out.length - 1] + ' ' + w).trim(); } return out; }

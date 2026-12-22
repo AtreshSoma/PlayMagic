@@ -1,48 +1,43 @@
 // ---------------------------------------------------------------------------
-// Elemental spellcasting loadouts. Each defines the tapestry shader palette,
-// particle colours/behaviour, and a style index for shader detail layers.
-//   style 0 astral constellations · 1 heat shimmer · 2 caustics · 3 fractures
+// The three PlayMagic themes. One switch changes everything together: the page
+// (light or dark), every game's painted world, the characters, the particles
+// and the Home music.
+//   ui        'light' | 'dark'  page palette (css/playmagic.css, [data-theme])
+//   accent    glow colour used inside games    iris  scene-change colour
 // ---------------------------------------------------------------------------
 export const THEMES = {
-  astral: {
-    key: 'astral', name: 'Astral Weave', glyph: '✶', tagline: 'Indigo night, gold constellations, stardust trails',
-    shader: ['#04051a', '#16196a', '#3a2a8e', '#f6cf78'],
-    accent: '#f5c96a', accent2: '#8f7dff',
-    particles: ['#f7d98b', '#c9b6ff', '#ffffff', '#93a8ff'],
-    kind: 0, style: 0, exhale: 'stardust',
+  day: {
+    key: 'day', name: 'Daylight', glyph: '☀', tagline: 'Blue skies and sunny worlds', ui: 'light',
+    accent: '#ffd166', accent2: '#5cc8ff', iris: '#2f7fe6',
+    particles: ['#ffd166', '#ff7aa8', '#6fd6ff', '#ffffff'], kind: 0,
+    swatch: ['#8ecbff', '#ffffff', '#ffd166'],
   },
-  ember: {
-    key: 'ember', name: 'Solar Ember', glyph: '☀', tagline: 'Molten amber, rising sparks, heat ripples',
-    shader: ['#120302', '#5a1307', '#a63a0b', '#ffb64d'],
-    accent: '#ffb347', accent2: '#ff5a2a',
-    particles: ['#ffd27a', '#ff8a3d', '#ff5a1f', '#fff1c1'],
-    kind: 1, style: 1, exhale: 'embers',
+  night: {
+    key: 'night', name: 'Midnight', glyph: '☾', tagline: 'Moonlight, stars and neon', ui: 'dark',
+    accent: '#ffd98a', accent2: '#9a8cff', iris: '#070a1f',
+    particles: ['#ffe2a0', '#b9a8ff', '#ffffff', '#86b6ff'], kind: 0,
+    swatch: ['#0b1036', '#4b3fb5', '#ffd98a'],
   },
-  tide: {
-    key: 'tide', name: 'Bioluminescent Tide', glyph: '❂', tagline: 'Cyan & emerald liquid light, drifting spores',
-    shader: ['#01100f', '#033a3a', '#0a6d5f', '#62f6d4'],
-    accent: '#5ff5d2', accent2: '#3fb8ff',
-    particles: ['#5ff5d2', '#86ffb0', '#43d2ff', '#e2fff8'],
-    kind: 2, style: 2, exhale: 'auroral mist',
-  },
-  void: {
-    key: 'void', name: 'Void Prism', glyph: '◈', tagline: 'Iridescent violet, chromatic trails, fractures',
-    shader: ['#06020e', '#250a45', '#5d1e92', '#eaa9ff'],
-    accent: '#e6a8ff', accent2: '#6ae3ff',
-    particles: ['#ff6ad5', '#a66bff', '#6ae3ff', '#ffffff'],
-    kind: 3, style: 3, exhale: 'prism shards',
+  xmas: {
+    key: 'xmas', name: 'Christmas', glyph: '❄', tagline: 'Snow, sleigh bells and Santa hats', ui: 'dark',
+    accent: '#ffd98a', accent2: '#ff6b6b', iris: '#0c3b2e',
+    particles: ['#ffffff', '#ffd98a', '#ff6b6b', '#7ee0a1'], kind: 0,
+    swatch: ['#c62736', '#12513f', '#ffffff'],
   },
 };
-export const THEME_ORDER = ['astral', 'ember', 'tide', 'void'];
+export const THEME_ORDER = ['day', 'night', 'xmas'];
+
+/** Before anyone picks a theme: Christmas through December, Daylight otherwise. */
+export const seasonalTheme = (d = new Date()) => (d.getMonth() === 11 ? 'xmas' : 'day');
 
 export const INTENSITIES = [
-  { key: 'subtle', label: 'Subtle', mult: 0.55 },
-  { key: 'radiant', label: 'Radiant', mult: 1 },
-  { key: 'torrent', label: 'Torrent', mult: 1.7 },
+  { key: 'subtle', label: 'Calm', mult: 0.55 },
+  { key: 'radiant', label: 'Sparkly', mult: 1 },
+  { key: 'torrent', label: 'Extra sparkly', mult: 1.7 },
 ];
 
 export const MIRROR_MODES = [
-  { key: 'full', label: 'Full Mirror', glyph: '◉' },
-  { key: 'ethereal', label: 'Ethereal Outline', glyph: '◐' },
-  { key: 'void', label: 'Pure Void', glyph: '○' },
+  { key: 'full', label: 'See yourself', glyph: '◉' },
+  { key: 'ethereal', label: 'Soft outline', glyph: '◐' },
+  { key: 'void', label: 'Hidden', glyph: '○' },
 ];

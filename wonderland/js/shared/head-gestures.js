@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Head gestures shared by AETHERIA and the Wonderland Portal.
+// Head gestures shared by PlayMagic and the Wonderland Portal.
 //   nod   a deliberate dip down-and-up (or up-and-down) that comes back fast;
 //         holding the head down, or a slow glance, is not a nod
 //   shake left-right-left: two side-to-side reversals within a short window

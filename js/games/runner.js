@@ -12,8 +12,8 @@
 //   mouse   the cursor's third of the screen picks the lane · click jumps
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
-import { glowText } from '../ui/draw.js';
+import { GameBase } from './base.js';
+import { drawLumo } from './lumo.js';
 import { TAU, rand, pick, clamp, rgba, approach, fmt } from '../core/util.js';
 
 const HIT_Z = 0.03;
@@ -166,7 +166,7 @@ export class RunnerGame extends GameBase {
     const L = (X, z) => this.project(X, z);
     const a = L(-1.6, 1), b = L(1.6, 1), c = L(1.6, 0), d = L(-1.6, 0);
     const g = ctx.createLinearGradient(0, hy, 0, H);
-    g.addColorStop(0, 'rgba(20, 14, 60, 0.2)'); g.addColorStop(1, 'rgba(40, 20, 110, 0.55)');
+    const road = { day: ['#5e4bb5', '#46369a'], night: ['#251a5e', '#1b1247'], xmas: ['#7f9bd3', '#5f7cb9'] }[app.themeKey]; g.addColorStop(0, road[0]); g.addColorStop(1, road[1]);
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x + W, c.y + H * 0.2); ctx.lineTo(d.x - W, d.y + H * 0.2); ctx.closePath(); ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
@@ -208,22 +208,20 @@ export class RunnerGame extends GameBase {
       if (o.type === 'wall') {
         const w = 120 * s, h = 150 * s;
         const gg = ctx.createLinearGradient(p.x, p.y - h, p.x, p.y);
-        gg.addColorStop(0, 'rgba(255,120,200,0.25)'); gg.addColorStop(1, 'rgba(255,90,170,0.65)');
-        ctx.fillStyle = gg; ctx.fillRect(p.x - w / 2, p.y - h, w, h);
-        ctx.strokeStyle = '#ffb3e6'; ctx.lineWidth = 2; ctx.strokeRect(p.x - w / 2, p.y - h, w, h);
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(p.x - w / 2, p.y - h); ctx.lineTo(p.x + w / 2, p.y); ctx.moveTo(p.x + w / 2, p.y - h); ctx.lineTo(p.x - w / 2, p.y); ctx.stroke();
+        const ice = app.themeKey === 'xmas'; gg.addColorStop(0, ice ? '#c9efff' : '#ffa3d8'); gg.addColorStop(1, ice ? '#5aa9e6' : '#e2489f');
+        // a big crystal: three facets
+        const F = (c, ...P) => { ctx.fillStyle = c; ctx.beginPath(); P.forEach(([u, v]) => ctx.lineTo(p.x + u * w, p.y - v * h)); ctx.fill(); };
+        F(gg, [-0.5, 0], [-0.42, 0.62], [-0.08, 1.06], [0.34, 0.74], [0.5, 0]); F('rgba(255,255,255,.4)', [-0.42, 0.62], [-0.08, 1.06], [-0.12, 0]); F('rgba(60,10,90,.2)', [0.34, 0.74], [0.5, 0], [0.12, 0]);
       } else if (o.type === 'beam') {
         const w = 120 * s, h = 26 * s;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = rgba('#ffb46b', 0.55); ctx.fillRect(p.x - w / 2, p.y - h * 1.6, w, h);
-        ctx.strokeStyle = '#ffe2b8'; ctx.lineWidth = 2; ctx.strokeRect(p.x - w / 2, p.y - h * 1.6, w, h);
+        ctx.fillStyle = '#5a3a1e'; for (const q of [-0.42, 0.36]) ctx.fillRect(p.x + q * w, p.y - h, w * 0.06, h);
+        const n = 6; ctx.save(); ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - h * 1.9, w, h * 1.1, h * 0.3); ctx.clip(); for (let q = 0; q < n; q++) { ctx.fillStyle = q % 2 ? '#ffffff' : app.themeKey === 'xmas' ? '#e0394a' : '#ff9f43'; ctx.beginPath(); ctx.moveTo(p.x - w / 2 + q * w / n, p.y - h * 0.8); ctx.lineTo(p.x - w / 2 + (q + 0.5) * w / n, p.y - h * 1.9); ctx.lineTo(p.x - w / 2 + (q + 1.5) * w / n, p.y - h * 1.9); ctx.lineTo(p.x - w / 2 + (q + 1) * w / n, p.y - h * 0.8); ctx.fill(); } ctx.restore();
       } else if (o.type === 'star') {
         ctx.globalCompositeOperation = 'lighter';
         const r = 16 * s, gl = r * 3;
         ctx.drawImage(app.particles.spriteCanvas('#ffe27a'), p.x - gl, p.y - 40 * s - gl, gl * 2, gl * 2);
         ctx.translate(p.x, p.y - 40 * s); ctx.rotate(t * 2);
-        ctx.fillStyle = '#ffffff';
+        ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#ffd049';
         ctx.beginPath();
         for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; i ? ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr) : ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
         ctx.closePath(); ctx.fill();
@@ -233,7 +231,7 @@ export class RunnerGame extends GameBase {
         ctx.drawImage(app.particles.spriteCanvas(col), p.x - r * 3, p.y - 50 * s - r * 3, r * 6, r * 6);
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(p.x, p.y - 50 * s, r, 0, TAU); ctx.stroke();
-        ctx.fillStyle = '#ffffff'; ctx.font = `700 ${Math.round(r)}px Sora, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff'; ctx.font = `700 ${Math.round(r)}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(o.type === 'shield' ? '◇' : 'U', p.x, p.y - 50 * s + 1);
       }
       ctx.restore();
@@ -250,23 +248,7 @@ export class RunnerGame extends GameBase {
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, r * (1 - this.jumpH * 0.4), r * 0.28, 0, 0, TAU); ctx.fill();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(app.particles.spriteCanvas(this.accent), p.x - r * 3, y - r * 3, r * 6, r * 6);
-    // scarf
-    ctx.strokeStyle = '#ff7ad9'; ctx.lineWidth = 7 * k; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(p.x, y + r * 0.3);
-    for (let i = 1; i <= 6; i++) ctx.lineTo(p.x + Math.sin(t * 10 + i) * 6 * k * i * 0.4, y + r * 0.3 + i * 9 * k);
-    ctx.stroke();
-    ctx.globalCompositeOperation = 'source-over';
-    const g = ctx.createRadialGradient(p.x - r * 0.3, y - r * 0.35, r * 0.1, p.x, y, r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#cff9ff'); g.addColorStop(1, this.accent);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, y, r, 0, TAU); ctx.fill();
-    // face
-    ctx.fillStyle = '#1b1840';
-    const blink = Math.sin(t * 3) > 0.97 ? 0.15 : 1;
-    ctx.beginPath(); ctx.ellipse(p.x - r * 0.3, y - r * 0.05, r * 0.1, r * 0.15 * blink, 0, 0, TAU); ctx.ellipse(p.x + r * 0.3, y - r * 0.05, r * 0.1, r * 0.15 * blink, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#1b1840'; ctx.lineWidth = 2.5 * k;
-    ctx.beginPath(); ctx.arc(p.x, y + r * 0.15, r * 0.25, 0.2, Math.PI - 0.2); ctx.stroke();
+    drawLumo(ctx, p.x, y, r, { t, accent: this.accent, mood: this.jumping ? 'wow' : 'happy' });
     if (this.shield) { ctx.strokeStyle = rgba('#7ff3ff', 0.7 + 0.3 * Math.sin(t * 8)); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, y, r * 1.5, 0, TAU); ctx.stroke(); }
     ctx.restore();
   }
@@ -276,7 +258,7 @@ export class RunnerGame extends GameBase {
       const bits = [`${fmt(this.dist)} m`, `★ ${this.stars}`];
       if (this.magnet > 0) bits.push(`magnet ${Math.ceil(this.magnet)}s`);
       if (this.shield) bits.push('shield');
-      glowText(ctx, bits.join('  ·  '), app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 600, spacing: 2, color: 'rgba(255,255,255,0.7)', blur: 0 });
+      this.subHud(ctx, bits.join('   ·   '));
       if (this.hitFlash > 0) { ctx.save(); ctx.fillStyle = `rgba(255,80,140,${this.hitFlash * 0.25})`; ctx.fillRect(0, 0, app.W, app.H); ctx.restore(); }
     }
     super.drawFront(ctx);

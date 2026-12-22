@@ -8,8 +8,6 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { KeeperGame } from './keeper.js';
-import { glowText } from '../ui/draw.js';
-import { HUD_SUB_Y } from './base.js';
 import { GAMES } from './catalog.js';
 import { pick, dist } from '../core/util.js';
 
@@ -21,13 +19,13 @@ export class KeeperDuoGame extends KeeperGame {
     this.trackNeeds = 'any';
   }
 
-  enter() { super.enter(); app.vision?.setPlayers(2); }
-  exit() { super.exit(); app.vision?.setPlayers(1); }
+  /** Two players: four hands and two faces. Vision reads this every frame. */
+  get needs() { return { players: 2 }; }
 
   playCoach() {
     return app.mode === 'camera'
-      ? { icon: 'twoPalms', html: '<b>Two players:</b> every palm blocks comets<small>Dark meteors aim at either of you · you share the lights</small>' }
-      : { icon: 'pinch', html: 'Duo needs the camera and two players<small>With the mouse it plays like Comet Keeper</small>' };
+      ? { icon: 'twoPalms', html: '<b>Two players:</b> every palm blocks comets<small>Dark meteors aim at either of you. You share the hearts</small>' }
+      : { icon: 'pinch', html: 'Put the <b>pointer on the ring</b> as the comet lands<small>With a camera, two players can guard together</small>' };
   }
 
   /** Every head in view; dark meteors pick one of them. */
@@ -41,16 +39,15 @@ export class KeeperDuoGame extends KeeperGame {
 
   /** Every palm in view is a glove (plus the mouse when no camera hand is present). */
   gloves() {
-    const inp = app.input, out = app.mode === 'camera' ? inp.palms.slice() : [];
-    if (inp.mouseHand.present && (app.mode !== 'camera' || !out.length)) out.push({ x: inp.mouseHand.x, y: inp.mouseHand.y });
+    if (app.mode !== 'camera') return super.gloves(); // mouse, or one glove per finger
+    const inp = app.input, out = inp.palms.slice();
+    if (inp.mouseHand.present && !out.length) out.push({ x: inp.mouseHand.x, y: inp.mouseHand.y });
     return out;
   }
 
-  drawFront(ctx) {
-    if (this.state === 'play' && app.mode === 'camera') {
-      const n = app.input.heads.length;
-      glowText(ctx, n >= 2 ? '2 PLAYERS' : 'WAITING FOR PLAYER 2', app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 700, spacing: 3, color: n >= 2 ? this.accent : 'rgba(255,255,255,0.5)', blur: 0 });
-    }
-    super.drawFront(ctx);
+  status() {
+    if (app.mode !== 'camera') return super.status();
+    return app.input.heads.length >= 2 ? `Two players  ·  ${super.status()}` : 'Waiting for player two';
   }
+  resultTitle() { return `${super.status()} together`; }
 }

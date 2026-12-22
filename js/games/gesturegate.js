@@ -12,10 +12,9 @@
 // H open · P peace · F fist · T thumbs · 1 smile · 2 open mouth.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
+import { GameBase } from './base.js';
 import { drawCue, drawKey } from '../ui/signifiers.js';
-import { glowText } from '../ui/draw.js';
-import { TAU, rand, pick, clamp, rgba, angleWrap } from '../core/util.js';
+import { TAU, rand, pick, clamp, rgba, angleWrap, mixHex } from '../core/util.js';
 
 const POSES = {
   open: { cue: 'open', key: 'H', color: '#7ff3ff' },
@@ -161,11 +160,15 @@ export class GestureGateGame extends GameBase {
 
   padLayout() {
     const poses = this.pool(), n = poses.length, W = app.W, H = app.H;
-    const r = clamp(W / (n * 3.2), 22, 34), gap = r * 2.6, y = H - 200;
+    const r = clamp(W / (n * 3.2), 26, 42), gap = r * 2.6, y = H - 200;
+    if (H < 560) { // short screens: half on each side of the gate
+      const half = Math.ceil(n / 2);
+      return poses.map((pose, i) => { const left = i < half, k = left ? half - 1 - i : i - half; return { pose, x: this.cx + (left ? -1 : 1) * (this.R + 24 + r + k * gap), y: H * 0.56, r }; });
+    }
     return poses.map((pose, i) => ({ pose, x: W / 2 + (i - (n - 1) / 2) * gap, y, r }));
   }
 
-  resultTitle() { return `${this.matches} GESTURES MATCHED`; }
+  resultTitle() { return `${this.matches} shapes matched`; }
 
   // ------------------------------------------------------------------ draw
   drawBack(ctx) {
@@ -181,10 +184,10 @@ export class GestureGateGame extends GameBase {
     const halo = ctx.createRadialGradient(cx, cy, pr * 0.3, cx, cy, pr * 1.8);
     halo.addColorStop(0, rgba(this.missFlash > 0 ? '#6a3dff' : acc, 0.25 + this.pulse * 0.3)); halo.addColorStop(1, rgba(acc, 0));
     ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, pr * 1.8, 0, TAU); ctx.fill();
-    for (let i = 0; i < 3; i++) {
-      ctx.strokeStyle = rgba(i ? '#ffffff' : acc, i ? 0.25 : 0.85); ctx.lineWidth = i ? 1 : 2.5;
-      ctx.setLineDash(i === 2 ? [6, 14] : []);
-      ctx.beginPath(); ctx.arc(cx, cy, pr * (1 - i * 0.12), t * (i % 2 ? -0.6 : 0.4), t * (i % 2 ? -0.6 : 0.4) + TAU); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(40,14,90,.55)'; ctx.beginPath(); ctx.arc(cx, cy, pr * 0.72, 0, TAU); ctx.fill();
+    for (let i = 0; i < 6; i++) { // a rainbow ring that turns
+      ctx.strokeStyle = `hsl(${280 + i * 22}, 95%, ${74 - i * 2}%)`; ctx.lineWidth = pr * 0.055; ctx.lineCap = 'round'; const a0 = t * (i % 2 ? -0.5 : 0.4) + i;
+      ctx.beginPath(); ctx.arc(cx, cy, pr * (1 - i * 0.055), a0, a0 + 5.4); ctx.stroke();
     }
     ctx.setLineDash([]);
     ctx.restore();
@@ -206,29 +209,29 @@ export class GestureGateGame extends GameBase {
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + tx * 120, y + ty * 120); ctx.stroke();
       // glass token
       ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = 'rgba(12, 10, 36, 0.72)';
+      ctx.fillStyle = mixHex(P.color, '#2a1458', inZone ? 0.35 : 0.6);
       ctx.beginPath(); ctx.arc(x, y, tk.r * s, 0, TAU); ctx.fill();
-      ctx.strokeStyle = rgba(P.color, inZone ? 1 : 0.5); ctx.lineWidth = inZone ? 2.5 : 1.2;
+      ctx.strokeStyle = inZone ? '#ffffff' : P.color; ctx.lineWidth = inZone ? 5 : 3.5;
       ctx.stroke();
       if (inZone) { ctx.strokeStyle = rgba(P.color, 0.35 + 0.35 * Math.sin(t * 10)); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, tk.r * s + 7, 0, TAU); ctx.stroke(); }
       ctx.restore();
       drawCue(ctx, P.cue, x, y, tk.r * 0.55 * s, t, { accent: P.color, glow: inZone, alpha: inZone ? 1 : 0.7 });
-      if (!cam) drawKey(ctx, P.key, x, y + tk.r + 16, 20, { alpha: 0.85 });
+      if (!cam) drawKey(ctx, P.key, x, y + tk.r + 20, 26, { alpha: 1 });
     }
     // pose pad (no camera)
     if (!cam && this.state === 'play') for (const p of this.pad || []) {
       const st = p.st || { hover: 0, pulse: 0 }, P = POSES[p.pose], R2 = p.r * (1 + st.hover * 0.1 + st.pulse * 0.2);
       ctx.save();
-      ctx.fillStyle = 'rgba(12, 10, 36, 0.6)'; ctx.strokeStyle = rgba(P.color, 0.45 + st.hover * 0.5); ctx.lineWidth = 1.2;
+      ctx.fillStyle = mixHex(P.color, '#2a1458', 0.55); ctx.strokeStyle = st.hover > 0.5 ? '#ffffff' : P.color; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(p.x, p.y, R2, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.restore();
       drawCue(ctx, P.cue, p.x, p.y, R2 * 0.55, t, { anim: false, glow: false, alpha: 0.9 });
-      drawKey(ctx, P.key, p.x, p.y + R2 + 14, 16, { alpha: 0.6 });
+      drawKey(ctx, P.key, p.x, p.y + R2 + 18, 24, { alpha: 1 });
     }
   }
 
   drawFront(ctx) {
-    if (this.state === 'play') glowText(ctx, `SPEED ${this.skill.toFixed(1)}×`, app.W / 2, HUD_SUB_Y, { size: 10, font: 'Inter', weight: 600, spacing: 3, color: 'rgba(255,255,255,0.5)', blur: 0 });
+    if (this.state === 'play') this.subHud(ctx, `Speed ${this.skill.toFixed(1)}×`);
     super.drawFront(ctx);
   }
 }

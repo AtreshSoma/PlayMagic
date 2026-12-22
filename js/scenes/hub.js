@@ -1,417 +1,239 @@
 // ---------------------------------------------------------------------------
-// Home. A calm, accessible HTML page layered over the living sky:
-//   header   brand · camera toggle · How to play
-//   left     the game under your pointer: art, what it needs, numbered
-//            steps, best score and a Play button
-//   right    filter chips and a list of every game
+// Home. An ordinary, accessible web page (real buttons, headings, scrolling)
+// that hands can drive too:
+//   bar       brand · themes · sound · camera · trophies · help · settings
+//   gallery   featured games, one big picture at a time. Drag it with a mouse,
+//             a finger or a pinch and it follows 1:1; let go and it carries
+//             your speed to the nearest slide (spring, rubber-banded ends).
+//             ← → or an open-hand swipe also move it.
+//   daily     one game a day with a star to win, and how many days in a row
+//   games     filter chips and an illustrated tile per game
+//   Wonderland, privacy note, credit
 //
-// One simple step, like Wonderland's bubbles:
-//   • point at a game: the left panel previews it and a ring fills around
-//     its icon; when the ring is full (DWELL s) the game starts
-//   • or pinch (either hand), click or tap the game: it starts at once
-//   • keyboard: arrows preview, Enter starts
-// Safety without fuss: the ring is always visible, moving away cancels it,
-// and after returning Home the hand must move to a game before a ring can
-// fill. Only the game cards and Play fill; filters and the camera button
-// need a pinch / click. No nods, winks, thumbs-ups or swipes act on Home.
-//
-// Accessibility: real buttons, a single-select listbox with roving focus
-// (arrows / Home / End), aria-pressed filters, visible focus rings, inert
-// while an overlay is open, and content that reflows down to phone width.
-// Pinch-and-drag (or the wheel / a finger) scrolls the list.
+// Starting a game: click, tap or pinch its tile. With the camera you can also
+// rest your hand on the tile's play button and a ring fills (DWELL s); the
+// rest of the tile never fills, so looking around cannot start a game.
+// Pinch-and-drag scrolls the page and glides on when you let go.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { CATALOG, GROUPS, GROUP_LABEL } from '../games/catalog.js';
-import { drawCue } from '../ui/signifiers.js';
+import { CATALOG, GAMES, GROUPS, label, medalFor } from '../games/catalog.js';
+import { paintCover, coverBg, coverPlace } from '../ui/keyart.js';
 import { today, liveStreak } from '../core/daily.js';
-import { TAU, rgba, fmt } from '../core/util.js';
+import { SVG, themeSwitch, syncThemes } from '../ui/chrome.js';
+import { starRow } from '../ui/hall.js';
+import { clamp, fmt } from '../core/util.js';
 
-const DWELL = 1.2;  // seconds a camera hand rests on a game (or Play) to start it
-
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SVG = {
-  mark: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l3.2 10.3L29.5 16l-10.3 3.2L16 29.5l-3.2-10.3L2.5 16l10.3-3.2z" fill="currentColor"/></svg>',
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10.2-6.4a1 1 0 0 0 0-1.7L9.53 4.75A1 1 0 0 0 8 5.6z" fill="currentColor"/></svg>',
-  help: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>',
-  cam: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6.5" width="13" height="11" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/></svg>',
-};
+const DWELL = 1.1, AUTO = 7;
+const FEATURED = { default: ['kingdom', 'drums', 'delivery', 'archer', 'puppets', 'rally'], xmas: ['delivery', 'drums', 'pegs', 'archer', 'kingdom', 'puppets'] };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Where a flick comes to rest (UIScrollView's deceleration curve). */
+const FLICK = 380; // px/s: faster than this turns the page however short the drag
+const project = (v, rate = 0.994) => (v / 1000) * rate / (1 - rate);
+const rubber = (over, dim) => (over * dim * 0.55) / (dim + 0.55 * Math.abs(over));
 
 export class HubScene {
   constructor() {
-    // Home is a menu: keep the gentle light effects, drop everything that reacts to stray movement.
-    this.allow = { swipe: false, runes: false, chimes: false, magnet: false, snapshot: false, faceMagic: true, overlays: true };
-    this.needsHand = true;
-    this.t = 0; this.sel = 0; this.filter = 'all';
-    this.built = false; this.dragFrom = null;
-    this.dwellId = null; this.dwellT = 0; this.lockId = null; this.dirty = true; this.rects = new Map();
-    this.shown = '';
+    this.allow = { swipe: false, runes: false, chimes: false, magnet: false, snapshot: false, faceMagic: false, overlays: true, scatter: false, gravity: false, puff: false, barrier: false, tilt: false };
+    this.needsHand = true; this.solid = true; // the page is opaque: nothing behind it needs drawing
+    this.filter = 'all'; this.built = false; this.slide = 0; this.gx = 0; this.gv = 0; this.autoT = 0;
   }
 
   // ------------------------------------------------------------------ DOM
   build() {
     this.built = true;
     const el = this.el = document.getElementById('home');
+    const icon = (k, name, extra = '') => `<button type="button" class="ico" data-act="${k}" aria-label="${name}" title="${name}" ${extra}>${SVG[k === 'camera' ? 'cam' : k]}<span>${name}</span></button>`;
     el.innerHTML = `
-    <div class="home-shell">
-      <header class="home-top">
-        <div class="brand">
-          <span class="brand-mark">${SVG.mark}</span>
-          <div><h1 class="brand-name">AETHERIA</h1><p class="brand-sub">Motion games for your hands, face and body</p></div>
-        </div>
-        <div class="home-actions">
-          <button type="button" class="btn btn-cam" data-act="camera" aria-pressed="false"><i class="cam-dot" aria-hidden="true"></i>${SVG.cam}<span class="lbl">Camera off</span></button>
-          <button type="button" class="btn" data-act="help" aria-label="How to play">${SVG.help}<span class="lbl">How to play</span></button>
-        </div>
-      </header>
-      <div class="home-main">
-        <section class="detail glass" aria-labelledby="det-name">
-          <div class="det-art"><canvas aria-hidden="true"></canvas><span class="det-new" hidden>New</span></div>
-          <div class="det-body">
-            <p class="det-kicker"></p>
-            <h2 id="det-name" class="det-name"></h2>
-            <p class="det-blurb"></p>
-            <h3 class="det-h" id="det-steps-h">How to play</h3>
-            <ol class="det-steps" aria-labelledby="det-steps-h"></ol>
-            <p class="det-alt"><span class="det-alt-k"></span><span class="det-alt-v"></span></p>
-          </div>
-          <div class="det-foot">
-            <div class="det-actions">
-              <button type="button" class="btn btn-play" data-act="play"><i class="btn-ring" aria-hidden="true"></i>${SVG.play}<span class="lbl">Play</span></button>
-              <div class="det-best"><span class="det-best-k">Best</span><b class="det-best-v"></b></div>
-            </div>
-            <p class="det-hint" aria-live="polite"></p>
-          </div>
-        </section>
-        <section class="library" aria-labelledby="lib-title">
-          <div class="lib-head">
-            <h2 id="lib-title" class="lib-title">Games <span class="lib-count"></span></h2>
-            <div class="filters" role="toolbar" aria-label="Filter games">${GROUPS.map((g) => `<button type="button" class="chip" data-act="filter" data-filter="${g.id}" aria-pressed="false">${esc(g.label)}</button>`).join('')}</div>
-          </div>
-          <button type="button" class="daily-btn" data-act="daily"><span class="daily-star" aria-hidden="true">★</span><span class="daily-txt"></span></button>
-          <div class="grid" role="listbox" aria-labelledby="lib-title">${CATALOG.map((g, i) => `
-            <div class="card" role="option" id="card-${g.id}" data-i="${i}" aria-selected="false" tabindex="-1" style="--acc:${g.accent}" aria-describedby="card-${g.id}-m card-${g.id}-b">
-              <canvas class="card-art" aria-hidden="true"></canvas><i class="card-ring" aria-hidden="true"></i>
-              <span class="card-text">
-                <span class="card-name">${esc(g.name)}</span>
-                <span class="card-meta" id="card-${g.id}-m">${esc(GROUP_LABEL[g.group] || '')} · ${esc(g.needs || '')}</span>
-                <span class="card-best" id="card-${g.id}-b"></span>
-              </span>
-              ${g.tag === 'New' ? '<span class="card-new">New</span>' : ''}
-            </div>`).join('')}
-          </div>
-        </section>
-      </div>
-      <p class="home-credit"><span class="credit-k">Created by</span> <span class="credit-n">Atresh Somayajula</span></p>
-    </div>`;
+      <header class="bar"><div class="bar-in"><div class="brand">${SVG.mark}<b>PlayMagic</b></div>${themeSwitch()}
+        <nav aria-label="Main">${icon('sound', 'Sound', 'aria-pressed="true"')}${icon('camera', 'Camera', 'aria-pressed="false"')}${icon('trophy', 'Trophies')}${icon('help', 'How to play')}${icon('gear', 'Settings')}</nav></div><div class="lights" aria-hidden="true">${'<i></i>'.repeat(28)}</div></header>
+      <div class="page">
+        <div class="hello"><h1></h1><p></p></div>
+        <section class="gallery" aria-roledescription="carousel" aria-label="Featured games"><div class="track"></div>
+          <div class="gal-ctl"><button type="button" class="round" data-act="prev" aria-label="Previous">${SVG.left}</button><div class="dots" aria-hidden="true"></div><button type="button" class="round" data-act="next" aria-label="Next">${SVG.right}</button></div></section>
+        <button type="button" class="daily" data-act="daily"><span class="daily-art"><canvas aria-hidden="true"></canvas></span><span class="daily-txt"><small>Today’s star</small><strong></strong><span class="daily-say"></span></span><span class="daily-days" aria-hidden="true"></span><span class="btn primary">Play</span></button>
+        <section aria-labelledby="all-h"><div class="sec-head"><h2 id="all-h">All the games</h2><div class="chips" role="toolbar" aria-label="Filter games">${GROUPS.map((g) => `<button type="button" class="chip" data-act="filter" data-v="${g.id}">${g.label}</button>`).join('')}</div></div>
+          <div class="tiles">${CATALOG.map((g) => `<button type="button" class="tile" data-act="play" data-v="${g.id}"><span class="art"><canvas aria-hidden="true"></canvas>${g.tag ? `<em>${g.tag}</em>` : ''}<i class="go" aria-hidden="true">${SVG.play}<b></b></i></span><span class="cap"><strong></strong><span class="blurb"></span><span class="meta"><span>${SVG.hand}${g.needs}</span><span class="best"></span></span></span></button>`).join('')}</div></section>
+        <button type="button" class="kids-banner" data-act="kids"><canvas aria-hidden="true"></canvas><span><strong>Wonderland</strong><span>Eight gentle worlds for the little ones. No reading, no losing.</span><span class="btn white">Open Wonderland</span></span></button>
+        <section class="promise"><div>${SVG.cam}<h3>Private by design</h3><p>The camera picture is read on this device and thrown away. It is never recorded or sent.</p></div><div>${SVG.hand}<h3>No camera? No problem</h3><p>Every game also works with a mouse, a keyboard or a finger.</p></div><div>${SVG.again}<h3>Made for short turns</h3><p>Most rounds take a minute or two, and you can pause any time.</p></div></section>
+        <footer><span>Created by</span> <span class="sig">Atresh Somayajula</span></footer>
+      </div>`;
     const q = (s) => el.querySelector(s);
-    this.shell = q('.home-shell'); this.grid = q('.grid'); this.detail = q('.detail');
-    this.art = q('.det-art canvas'); this.artCtx = this.art.getContext('2d');
-    this.d = {
-      kicker: q('.det-kicker'), name: q('.det-name'), blurb: q('.det-blurb'), steps: q('.det-steps'), isNew: q('.det-new'),
-      best: q('.det-best'), bestV: q('.det-best-v'), hint: q('.det-hint'),
-      altK: q('.det-alt-k'), altV: q('.det-alt-v'),
-    };
-    this.playBtn = q('.btn-play'); this.camBtn = q('.btn-cam'); this.count = q('.lib-count');
-    this.dailyBtn = q('.daily-btn'); this.dailyTxt = q('.daily-txt');
-    this.buttons = [...el.querySelectorAll('button[data-act]')];
-    this.cards = [...el.querySelectorAll('.card')].map((c, i) => ({ el: c, i, g: CATALOG[i], art: c.querySelector('canvas') }));
-
-    // Keyboard and assistive tech. Pointer and hand presses arrive through the
-    // gesture UI instead (see update), so only keyboard-made clicks count here.
-    for (const b of this.buttons) b.addEventListener('click', (e) => { if (e.detail === 0) this.act(b); });
-    for (const c of this.cards) {
-      c.el.addEventListener('click', (e) => { if (e.detail === 0) this.start(c.i); });
-      c.el.addEventListener('focus', () => { if (c.i !== this.sel) this.select(c.i); });
-      c.el.addEventListener('mousedown', (e) => e.preventDefault()); // a press selects on release (gesture UI), not on focus
-    }
-    this.grid.addEventListener('keydown', (e) => this.onKey(e));
-    // Layout is measured only when it can have changed (not every frame).
+    this.gal = q('.gallery'); this.track = q('.track'); this.dots = q('.dots'); this.camBtn = q('[data-act="camera"]'); this.sndBtn = q('[data-act="sound"]');
+    this.dailyCv = { cv: q('.daily canvas'), id: '', small: true };
+    this.tiles = [...el.querySelectorAll('.tile')].map((b) => ({ el: b, g: GAMES[b.dataset.v], cv: b.querySelector('canvas'), go: b.querySelector('.go') }));
+    // Keyboard and assistive tech use clicks; pointer and hand presses arrive through the gesture UI (see update).
+    el.addEventListener('click', (e) => { const b = e.detail === 0 && e.target.closest('[data-act]'); if (b) this.act(b); });
+    el.addEventListener('dragstart', (e) => e.preventDefault());
+    el.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // no focus ring on mouse press
+    el.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('keydown', (e) => { if (app.scenes.name !== 'hub' || app.overlays.active || e.defaultPrevented && !['ArrowDown', 'ArrowUp', 'Space'].includes(e.code)) return; const d = { ArrowDown: 140, ArrowUp: -140, PageDown: 600, PageUp: -600, Space: 600 }[e.code]; if (d && !e.target.closest?.('button')) this.el.scrollBy({ top: d, behavior: calm.matches ? 'auto' : 'smooth' }); });
     const dirty = () => { this.dirty = true; };
-    this.grid.addEventListener('scroll', dirty, { passive: true });
-    this.shell.addEventListener('scroll', dirty, { passive: true });
-    window.addEventListener('resize', dirty);
-    if (window.ResizeObserver) { const ro = new ResizeObserver(dirty); ro.observe(this.grid); ro.observe(this.detail); }
-    this.wideMq = matchMedia('(min-width: 961px)');
-    this.paintCards();
+    el.addEventListener('scroll', () => { dirty(); this.mark(q('.bar'), 'lift', el.scrollTop > 8); }, { passive: true });
+    window.addEventListener('resize', () => { dirty(); this.painted = ''; });
+    new ResizeObserver(dirty).observe(q('.page'));
   }
 
-  /** Cached rectangles of the cards and buttons (refreshed when the layout is dirty). */
-  measure() {
-    this.dirty = false;
-    const vr = this.grid.getBoundingClientRect();
-    for (const c of this.cards) {
-      const r = c.el.hidden ? null : c.el.getBoundingClientRect();
-      c.rect = r && r.bottom > vr.top + 8 && r.top < vr.bottom - 8 ? r : null; // null = hidden or scrolled away
-    }
-    for (const b of this.buttons) b.rect = b.getBoundingClientRect();
+  mark(el, c, on) { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); }
+
+  buildGallery() {
+    this.feat = FEATURED[app.themeKey] || FEATURED.default;
+    this.track.innerHTML = this.feat.map((id, i) => { const L = label(GAMES[id], app.themeKey); return `<div class="slide" aria-roledescription="slide" aria-label="${i + 1} of ${this.feat.length}"><canvas aria-hidden="true"></canvas><div class="slide-cap"><h2>${L.name}</h2><p>${L.blurb}</p><button type="button" class="btn big white" data-act="play" data-v="${id}">${SVG.play}Play<i class="ring" aria-hidden="true"></i></button></div></div>`; }).join('');
+    this.dots.innerHTML = this.feat.map(() => '<i></i>').join('');
+    this.slides = [...this.track.children].map((el, i) => ({ el, id: this.feat[i], cv: el.querySelector('canvas'), btn: el.querySelector('button') }));
+    this.slide = 0; this.gx = 0; this.gv = 0; this.setSlide(0);
   }
 
-  /** Mirror a gesture state into CSS classes only when it changes. */
-  mark(el, cls, on) { if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on); }
-  setDwell(el, p) { const v = p.toFixed(2); if (el._dw !== v) { el._dw = v; el.style.setProperty('--dwell', v); } }
-
-  /** Static card icons, painted once (again only when the pixel ratio changes). */
-  paintCards() {
-    this.paintedDpr = app.dpr || 1;
-    for (const c of this.cards) this.paintCard(c, false);
+  /** Text and pictures that depend on the theme, sizes or scores. */
+  refresh() {
+    const xm = app.themeKey === 'xmas', best = app.store.data.best;
+    const h = this.el.querySelector('.hello'); h.children[0].textContent = xm ? 'Merry Christmas! Ready to play?' : 'What shall we play?';
+    h.children[1].textContent = app.mode === 'camera' ? 'Point at a game and pinch to start it. Pinch and drag to look around.' : 'Pick a game to begin. Turn the camera on to play by moving.';
+    for (const t of this.tiles) { const L = label(t.g, app.themeKey), b = best[t.g.id] || 0; t.el.querySelector('strong').textContent = L.name; t.el.querySelector('.blurb').textContent = L.blurb; t.el.querySelector('.best').innerHTML = t.g.scored ? (b ? `${starRow(medalFor(t.g.id, b))}${fmt(b)}` : '') : 'Free play'; }
+    this.renderDaily(); this.syncUi();
   }
-
-  paintCard(c, anim) {
-    const dpr = app.dpr || 1, cv = c.art, w = cv.clientWidth || 56, h = cv.clientHeight || 56;
-    const PW = Math.round(w * dpr), PH = Math.round(h * dpr);
-    if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
-    const x = c.ctx || (c.ctx = cv.getContext('2d'));
-    x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    drawCue(x, c.g.cue, w / 2, h / 2 + 1, Math.min(w, h) * 0.24, app.t + c.i * 0.3, { anim, accent: c.g.accent });
+  /** Today's game, what to score, and the days in a row so far. */
+  renderDaily() {
+    const c = today(), d = app.store.data.daily, done = d.day === c.day && d.done, n = liveStreak(d, c.day), q = (s) => this.el.querySelector(s);
+    if (this.dailyCv.id !== c.game) { this.dailyCv.id = c.game; if (this.queue) this.queue.push(this.dailyCv); }
+    q('.daily strong').textContent = label(GAMES[c.game], app.themeKey).name;
+    q('.daily-say').textContent = done ? 'You won today’s star. Come back tomorrow for a new one!' : `Score ${fmt(c.target)} to win today’s star.`;
+    q('.daily-days').innerHTML = `<b>${n}</b>${n === 1 ? 'day' : 'days'} in a row`; q('.daily-days').hidden = !n;
+    this.mark(q('.daily'), 'done', done); q('.daily .btn').textContent = done ? 'Play again' : 'Play';
   }
+  syncUi() {
+    if (!this.built) return;
+    const cam = app.mode === 'camera', snd = !app.audio.muted; syncThemes(this.el);
+    this.camBtn.setAttribute('aria-pressed', String(cam)); this.camBtn.title = cam ? 'Camera on' : 'Camera off'; this.sndBtn.setAttribute('aria-pressed', String(snd)); this.sndBtn.innerHTML = `${SVG[snd ? 'sound' : 'mute']}<span>Sound</span>`; this.shownMode = app.mode;
+  }
+  syncTheme() { if (!this.built) return; this.painted = ''; this.buildGallery(); this.refresh(); this.dirty = true; }
 
   // ------------------------------------------------------------------ state
+  prepare() { if (!this.built) { this.build(); this.buildGallery(); } }
   enter() {
-    if (!this.built) this.build();
-    this.t = 0; app.zoom = 1;
-    app.daily = null; // a daily run ends when you come Home
-    this.renderDaily();
-    app.hud.hint('');
-    const last = CATALOG.findIndex((g) => g.id === app.store.data.lastGame);
-    this.sel = last >= 0 ? last : 0;
-    this.el.inert = false;
-    this.applyFilter(this.filter);
-    this.refreshScores();
-    this.render();
-    this.dirty = true; this.dwellId = null; this.dwellT = 0; this.lockId = '*'; this.lockFrames = 0; this.lastHover = -1; // '*' = lock what the hand rests on
-    this.showHelp = !app.store.data.helpSeen; // first visit: open How to Play once
-    if (this.kbd) requestAnimationFrame(() => this.cards[this.sel].el.focus({ preventScroll: true }));
+    this.prepare(); app.daily = null; // coming Home ends a daily run
+    this.t = 0; app.zoom = 1; app.hud.hint(''); this.el.inert = false;
+    this.applyFilter(this.filter); this.refresh(); this.dirty = true;
+    this.dwellEl = null; this.dwellT = 0; this.lock = true; this.fling = 0; this.drag0 = null; this.autoT = 0;
+    if (this.kbd && this.last) requestAnimationFrame(() => this.last.focus({ preventScroll: true }));
   }
+  exit() { if (!this.built) return; this.kbd = this.el.contains(document.activeElement) && document.activeElement !== document.body; if (this.kbd) { this.last = document.activeElement; this.last.blur(); } this.el.inert = true; this.dwell(null, 0); }
+  coach() { return null; }
 
-  exit() {
-    if (!this.built) return;
-    this.kbd = this.el.contains(document.activeElement) && document.activeElement !== document.body && app.input.fb.lastKey > app.input.fb.lastMove;
-    if (this.el.contains(document.activeElement)) document.activeElement.blur();
-    this.el.inert = true;
-    for (const b of this.buttons) this.setDwell(b, 0);
-    for (const c of this.cards) this.setDwell(c.el, 0);
-  }
+  applyFilter(id) { this.filter = id; this.el.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === id))); for (const t of this.tiles) t.el.hidden = !(id === 'all' || t.g.group === id); this.dirty = true; }
 
-  coach() { return null; } // Home explains itself; the coach only warns when the camera loses your hand
-
-  refreshScores() {
-    const best = app.store.data.best;
-    for (const c of this.cards) {
-      const b = best[c.g.id] || 0;
-      c.el.querySelector('.card-best').textContent = c.g.scored ? (b ? `Best ${fmt(b)}` : 'Not played yet') : 'Free play';
-    }
-  }
-
-  /** Preview a game in the left panel (keyboard focus, hover, filters). Starting is start(). */
-  select(i, { focus = false, scroll = true } = {}) {
-    if (i === this.sel && !focus) return;
-    this.sel = i;
-    this.render();
-    const el = this.cards[i].el;
-    if (focus) el.focus({ preventScroll: true });
-    if (scroll) el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  }
-
-  /** The Daily Challenge banner: today's game, its target, and your star streak. */
-  renderDaily() {
-    const c = today(), d = app.store.data.daily, done = d.day === c.day && d.done, streak = liveStreak(d, c.day);
-    this.dailyBtn.style.setProperty('--acc', c.accent);
-    this.dailyBtn.classList.toggle('done', done);
-    this.dailyTxt.innerHTML = `<b>Daily challenge · ${esc(c.name)}</b><small>${done ? 'Today\u2019s star earned ✓' : `Score ${fmt(c.target)} to earn today\u2019s star`}${streak ? ` · ${streak}-day streak` : ''}</small>`;
-    this.dailyBtn.setAttribute('aria-label', `Daily challenge: ${c.name}. ${done ? 'Star earned today.' : `Score ${c.target} to earn today's star.`}${streak ? ` ${streak}-day streak.` : ''}`);
-  }
-
-  startDaily() {
-    const c = today(), i = CATALOG.findIndex((g) => g.id === c.game);
-    if (i < 0) return;
-    app.daily = c;
-    this.start(i);
-  }
-
-  /** Start game i (remembered as the one to preview next time). */
-  start(i = this.sel) {
-    const g = CATALOG[i];
-    if (!g || app.scenes.trans) return;
-    this.sel = i;
-    app.store.data.lastGame = g.id; app.store.save();
-    app.audio.select();
-    const r = this.cards[i].el.getBoundingClientRect();
-    app.actions.startGame(g.id, r.left + r.width / 2, r.top + r.height / 2);
-  }
-
-  applyFilter(id) {
-    this.filter = id;
-    for (const b of this.buttons) if (b.dataset.filter) b.setAttribute('aria-pressed', String(b.dataset.filter === id));
-    let n = 0;
-    for (const c of this.cards) { c.el.hidden = !(id === 'all' || c.g.group === id); if (!c.el.hidden) n++; }
-    this.count.textContent = String(n);
-    if (this.cards[this.sel].el.hidden) { const first = this.cards.find((c) => !c.el.hidden); if (first) this.select(first.i, { scroll: false }); }
-    this.grid.scrollTop = 0;
-    this.dirty = true;
-  }
-
-  /** Detail panel + roving tabindex for the selected game. */
-  render() {
-    const g = CATALOG[this.sel], cam = app.mode === 'camera', hand = app.input.cursor.source === 'hand';
-    for (const c of this.cards) {
-      const on = c.i === this.sel;
-      c.el.setAttribute('aria-selected', String(on));
-      c.el.tabIndex = on ? 0 : -1;
-    }
-    const d = this.d;
-    this.detail.style.setProperty('--acc', g.accent);
-    d.kicker.textContent = `${GROUP_LABEL[g.group] || ''}  ·  ${g.needs || ''}`;
-    d.name.textContent = g.name;
-    d.blurb.textContent = g.blurb;
-    d.isNew.hidden = g.tag !== 'New';
-    d.steps.innerHTML = (cam ? g.how : g.howMouse).split(' · ').map((s) => `<li>${esc(s)}</li>`).join('');
-    d.altK.textContent = cam ? 'Without a camera' : 'With a camera';
-    d.altV.textContent = cam ? g.howMouse : g.how;
-    const best = app.store.data.best[g.id] || 0;
-    d.best.hidden = false;
-    d.best.querySelector('.det-best-k').textContent = g.scored ? 'Best' : 'Mode';
-    d.bestV.textContent = g.scored ? (best ? fmt(best) : '—') : 'Free play';
-    d.hint.textContent = cam ? 'Point at a game and hold still, or pinch it, to play' : 'Click a game to play it · Enter on the keyboard';
-    this.playBtn.setAttribute('aria-label', `Play ${g.name}`);
-    this.playBtn.style.setProperty('--acc', g.accent);
-    this.camBtn.setAttribute('aria-pressed', String(cam));
-    this.camBtn.querySelector('.lbl').textContent = cam ? 'Camera on' : 'Camera off';
-    this.camBtn.setAttribute('aria-label', cam ? 'Camera on. Turn it off' : 'Camera off. Turn it on');
-    this.shown = `${this.sel}|${cam}|${hand}`;
+  start(id, el) {
+    if (!GAMES[id] || app.scenes.trans) return;
+    app.store.data.lastGame = id; app.store.save(); app.audio.select();
+    const r = (el || this.gal).getBoundingClientRect(); app.actions.startGame(id, r.left + r.width / 2, r.top + r.height / 2);
   }
 
   act(b) {
-    const k = b.dataset.act;
+    const k = b.dataset.act, v = b.dataset.v, A = app.actions;
+    if (k === 'play') return this.start(v, b);
+    if (k === 'daily') { app.daily = today(); return this.start(app.daily.game, b); }
     app.audio.click();
-    if (k === 'play') this.play();
-    else if (k === 'daily') this.startDaily();
-    else if (k === 'help') app.actions.toggleHelp();
-    else if (k === 'camera') app.actions.toggleCamera();
-    else if (k === 'filter') this.applyFilter(b.dataset.filter);
+    if (k === 'theme') A.setTheme(v);
+    else if (k === 'filter') this.applyFilter(v);
+    else if (k === 'prev' || k === 'next') this.setSlide(this.slide + (k === 'next' ? 1 : -1), true);
+    else if (k === 'sound') A.toggleMute();
+    else if (k === 'camera') A.toggleCamera();
+    else if (k === 'trophy') A.toggleHall();
+    else if (k === 'help') A.toggleHelp();
+    else if (k === 'gear') A.toggleSettings();
+    else if (k === 'kids') A.enterKidsRealm();
   }
 
-  play() { this.start(this.sel); }
-
-  /** Listbox keys: arrows move (by column for ↑ ↓), Home / End, Enter / Space plays the selected game. */
+  /** Arrow keys move between tiles by position, like a TV remote. */
   onKey(e) {
-    const vis = this.cards.filter((c) => !c.el.hidden);
-    const at = vis.findIndex((c) => c.i === this.sel);
-    if (at < 0) return;
-    const top = vis[0].el.offsetTop, cols = Math.max(1, vis.filter((c) => c.el.offsetTop === top).length);
-    let to = null;
-    switch (e.key) {
-      case 'ArrowRight': to = at + 1; break;
-      case 'ArrowLeft': to = at - 1; break;
-      case 'ArrowDown': to = at + cols; break;
-      case 'ArrowUp': to = at - cols; break;
-      case 'Home': to = 0; break;
-      case 'End': to = vis.length - 1; break;
-      case 'Enter': case ' ': e.preventDefault(); this.start(this.sel); return;
-      default: return;
+    const from = e.target.closest?.('.tile'), d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+    if (!from || !d) return;
+    e.preventDefault(); const a = from.getBoundingClientRect(); let best = null, bs = Infinity;
+    for (const t of this.tiles) { if (t.el === from || t.el.hidden) continue; const r = t.el.getBoundingClientRect(), dx = r.left - a.left, dy = r.top - a.top, along = dx * d[0] + dy * d[1]; if (along < 10) continue; const s = along + 3 * Math.abs(dx * d[1] + dy * d[0]); if (s < bs) { bs = s; best = t.el; } }
+    if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); }
+  }
+
+  // ------------------------------------------------------------------ gallery
+  setSlide(i, wrap = false) {
+    const n = this.slides.length; this.slide = wrap ? (i + n) % n : clamp(i, 0, n - 1); this.autoT = 0;
+    this.slides.forEach((s, k) => { this.mark(s.el, 'on', k === this.slide); s.el.inert = k !== this.slide; }); [...this.dots.children].forEach((d, k) => this.mark(d, 'on', k === this.slide)); this.dirty = true;
+  }
+  get slideW() { return this._sw || 1; }
+  moveGallery(dt, drag) {
+    const w = this.slideW, max = (this.slides.length - 1) * w;
+    if (drag) {
+      const x = this.gal0 - drag.dx, over = x < 0 ? x : x > max ? x - max : 0; const nx = over ? x - over + rubber(over, w) : x;
+      this.gv += ((nx - this.gx) / Math.max(dt, 0.004) - this.gv) * 0.35; this.gx = nx; this.autoT = 0;
+    } else {
+      const to = this.slide * w;
+      if (calm.matches) { this.gx = to; this.gv = 0; } else { const k = 210, c = 2 * Math.sqrt(k) * 0.92; for (let i = 0; i < 4; i++) { const h = dt / 4; this.gv += (-(this.gx - to) * k - this.gv * c) * h; this.gx += this.gv * h; } if (Math.abs(this.gx - to) < 0.2 && Math.abs(this.gv) < 4) { this.gx = to; this.gv = 0; } }
     }
-    e.preventDefault();
-    to = Math.max(0, Math.min(vis.length - 1, to));
-    this.select(vis[to].i, { focus: true });
+    if (this.gx !== this.drawnGx) { this.drawnGx = this.gx; this.track.style.transform = `translate3d(${-this.gx.toFixed(2)}px,0,0)`; this.slides.forEach((s, i) => { s.cv.style.transform = `translate3d(${((this.gx - i * w) * 0.14).toFixed(2)}px,0,0)`; }); }
+  }
+
+  // ------------------------------------------------------------------ painting
+  size(cv) { const w = cv.clientWidth, h = cv.clientHeight; return w && h ? [w, h, Math.min(app.dpr || 1, 2)] : null; }
+  /** Covers are painted a few per frame after a theme or size change, then only the live ones redraw. */
+  paint() {
+    const key = `${app.themeKey}|${app.W}|${app.dpr}`;
+    if (key !== this.painted) { this.painted = key; this.sorted = false; this.queue = [...this.slides, this.dailyCv, ...this.tiles, { cv: this.el.querySelector('.kids-banner canvas'), id: 'wonderland' }]; this.dirty = true; }
+    const vis = (o) => { const r = o.cv.getBoundingClientRect(); return r.bottom > -200 && r.top < app.H + 200; };
+    if (this.queue.length) { if (this.dirty || !this.sorted) { this.sorted = true; const near = new Map(this.queue.map((o) => [o, vis(o)])); this.queue.sort((a, b) => near.get(b) - near.get(a)); } const t0 = performance.now(); while (this.queue.length && performance.now() - t0 < 6) { const o = this.queue.shift(), s = this.size(o.cv); if (!s) { if (o.g && o.el.hidden) { (this.later ||= []).push(o); } continue; } o.s = s; o.bg = coverBg(s[0], s[1], s[2], coverPlace(o.id || o.g.id)); this.cover(o, o.t0 = 1.2); } }
+    if (this.later?.length) { const show = this.later.filter((o) => !o.el.hidden); if (show.length) { this.later = this.later.filter((o) => o.el.hidden); this.queue.push(...show); } }
+    if (calm.matches) return;
+    const live = this.slides[this.slide]; if (live.bg && vis(live)) this.cover(live, app.t);
+    for (const t of this.tiles) if (t.bg && t.hot) this.cover(t, t.t0 += app.dt);
+  }
+  cover(o, t) {
+    const [w, h, d] = o.s, c = o.cv, W = Math.round(w * d), H = Math.round(h * d);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+    if (o.id && o.id !== 'wonderland' && !o.small) { // big slides: the hero sits right of the words
+      g.drawImage(o.bg, 0, 0, w, h); const wide = w > 760, vw = wide ? w * 0.62 : w, vh = wide ? h * 0.92 : h * 0.68; g.save(); g.translate(w - vw, wide ? h * 0.07 : h * 0.02); paintCover(g, vw, vh, o.id, t, EMPTY); g.restore();
+    } else paintCover(g, w, h, o.id || o.g.id, t, o.bg);
   }
 
   // ------------------------------------------------------------------ frame
-  /** Which element scrolls: the list (wide layout) or the whole page (narrow). */
-  scroller() { return this.shell.scrollHeight > this.shell.clientHeight + 1 ? this.shell : this.grid; }
+  dwell(el, p) { if (this.dwellEl && this.dwellEl !== el) this.dwellEl.style.setProperty('--dwell', 0); this.dwellEl = el; el?.style.setProperty('--dwell', p.toFixed(3)); }
+  measure() { this.dirty = false; this._sw = this.gal.clientWidth; this.btns = [...this.el.querySelectorAll('[data-act]')].filter((b) => !b.hidden && !b.closest('#home [inert]')).map((el) => ({ el, r: el.getBoundingClientRect(), bar: !!el.closest('.bar'), go: el.querySelector('.go')?.getBoundingClientRect() })); this.barH = this.el.querySelector('.bar').getBoundingClientRect().bottom; this.galR = this.gal.getBoundingClientRect(); }
 
   update(dt) {
-    this.t += dt;
     if (!this.built) return;
-    if (this.showHelp && this.t > 1 && !app.scenes.trans) {
-      this.showHelp = false; app.store.data.helpSeen = true; app.store.save();
-      app.actions.toggleHelp();
-    }
-    this.el.inert = !!app.overlays.active;
-    if ((app.dpr || 1) !== this.paintedDpr) this.paintCards();
-    const ui = app.ui, inp = app.input, hand = inp.cursor.source === 'hand', cam = app.mode === 'camera';
-    if (`${this.sel}|${cam}|${hand}` !== this.shown) this.render();
-    if (app.overlays.active || app.scenes.trans) return;
+    this.t += dt; this.el.inert = !!app.overlays.active || !!app.scenes.trans; if (this.shownMode !== app.mode) this.refresh();
+    if (app.overlays.active) { this.moveGallery(dt, null); return; }
+    this.paint(); if (this.dirty) this.measure();
+    if (app.scenes.trans) { this.moveGallery(dt, null); return; }
+    const ui = app.ui, inp = app.input, hand = inp.cursor.source === 'hand', d = ui.drag, touch = inp.fb.pointerType === 'touch' && !hand;
 
-    // pinch-and-drag scrolls the list (a finger on a touch screen scrolls natively)
-    const d = ui.drag, touch = inp.fb.pointerType === 'touch' && inp.cursor.source !== 'hand';
-    if (d && !touch) {
-      if (this.dragFrom === null) {
-        const sc = this.scroller(), r = sc.getBoundingClientRect(), s = d.start;
-        this.dragEl = sc;
-        this.dragFrom = s.x0 >= r.left && s.x0 <= r.right && s.y0 >= r.top && s.y0 <= r.bottom ? sc.scrollTop : false;
-      }
-      if (this.dragFrom !== false) this.dragEl.scrollTop = this.dragFrom - d.dy;
-      return; // no presses while dragging
-    }
-    this.dragFrom = null;
+    for (const e of inp.events) if (e.type === 'swipe' && (e.dir === 'left' || e.dir === 'right') && !(e.key && document.activeElement?.closest?.('.tile'))) this.setSlide(this.slide + ((e.dir === 'right') === !!e.key ? 1 : -1), true);
 
-    if (this.dirty) this.measure();
-    const pinching = inp.allHands().some((h) => h.pinch);
-    let hoverCard = null, focusEl = null;
+    // one drag, one axis: sideways on the gallery slides it, anything else scrolls the page
+    if (d) {
+      if (!this.drag0) { const s = d.start, G = this.galR, side = Math.abs(d.dx) > Math.abs(d.dy) && s.y0 > G.top && s.y0 < G.bottom; this.drag0 = side ? 'gallery' : 'page'; this.gal0 = this.gx + d.dx; this.top0 = this.el.scrollTop + d.dy; this.lastTop = this.el.scrollTop; this.fling = 0; }
+      if (this.drag0 === 'gallery') { this.moveGallery(dt, d); this.dirty = true; return; }
+      if (!touch) { this.el.scrollTop = this.top0 - d.dy; const v = (this.el.scrollTop - this.lastTop) / Math.max(dt, 0.004); this.fling += (v - this.fling) * 0.35; this.lastTop = this.el.scrollTop; }
+      this.moveGallery(dt, null); this.dwell(null, 0); return;
+    }
+    if (this.drag0) { if (this.drag0 === 'gallery') { const w = this.slideW, off = this.gx - this.slide * w, flick = Math.abs(this.gv) > FLICK && Math.sign(this.gv) === Math.sign(off); this.setSlide(this.slide + (flick || Math.abs(off + project(this.gv)) > w / 2 ? Math.sign(off) : 0)); } else if (calm.matches || touch) this.fling = 0; this.drag0 = null; }
+    if (Math.abs(this.fling) > 12) { this.el.scrollTop += this.fling * dt; this.fling *= Math.exp(-dt * 3.2); } else this.fling = 0;
 
-    // game cards: hover previews; pinch / click / tap starts; a resting hand fills the ring
-    for (const c of this.cards) {
-      if (!c.rect) { this.mark(c.el, 'hover', false); continue; }
-      const r = c.rect;
-      const st = ui.target('home-card-' + c.g.id, (r.left + r.right) / 2, (r.top + r.bottom) / 2, r.width / 2, { rect: r, release: true, gaze: false, tip: 'play' });
-      this.mark(c.el, 'hover', st.hover > 0.5);
-      if (st.handHover) { hoverCard = c; focusEl = c.el; }
-      if (st.selected) { this.start(c.i); return; }
-    }
-    // Play / filters / camera / help: a pinch, click or tap; Play also fills by resting
-    for (const b of this.buttons) {
-      const k = b.dataset.act, r = b.rect;
-      const st = ui.target('home-' + k + (b.dataset.filter || ''), (r.left + r.right) / 2, (r.top + r.bottom) / 2, r.width / 2, { rect: r, release: true, gaze: false, tip: k === 'play' ? 'play' : null });
-      this.mark(b, 'hover', st.hover > 0.5);
-      if (st.handHover && k === 'play') focusEl = b;
-      if (st.selected) { this.act(b); return; }
-    }
-    // preview what the pointer moves onto (edge-triggered, so a resting mouse never overrides the keyboard;
-    // two-column layout only, so the list never shifts under the hand)
-    const hid = hoverCard ? hoverCard.i : -1;
-    if (hid !== this.lastHover) { this.lastHover = hid; if (hoverCard && hoverCard.i !== this.sel && this.wideMq.matches) this.select(hoverCard.i, { scroll: false }); }
+    const overGal = inp.cursor.active && inp.cursor.y > this.galR.top && inp.cursor.y < this.galR.bottom;
+    if (!calm.matches && !overGal && !this.gal.contains(document.activeElement)) { this.autoT += dt; if (this.autoT > AUTO) this.setSlide(this.slide + 1, true); }
+    this.moveGallery(dt, null); if (this.gv) this.dirty = true;
 
-    // resting-hand ring (camera hands only; paused while pinching)
-    const id = hand && focusEl && !pinching ? (focusEl === this.playBtn ? 'play' : hoverCard.g.id) : null;
-    // back Home: whatever the hand rests on in the first few frames stays locked until it moves off
-    if (this.lockId === '*') { if (id) this.lockId = id; else if (++this.lockFrames > 12) this.lockId = null; }
-    else if (this.lockId && this.lockId !== id) this.lockId = null; // moved off it: unlocked
-    if (id !== this.dwellId) { if (this.dwellEl) this.setDwell(this.dwellEl, 0); this.dwellId = id; this.dwellEl = focusEl; this.dwellT = 0; }
-    if (id && !this.lockId) {
-      this.dwellT += dt;
-      this.setDwell(focusEl, Math.min(1, this.dwellT / DWELL));
-      if (this.dwellT >= DWELL) {
-        this.setDwell(focusEl, 0); this.lockId = id; this.dwellT = 0;
-        this.start(id === 'play' ? this.sel : hoverCard.i);
-      }
+    let rest = null;
+    for (const b of this.btns) {
+      const r = b.r; if (r.bottom < (b.bar ? 0 : this.barH) || r.top > app.H || !r.width) { this.hot(b.el, false); continue; }
+      const st = ui.target('home-' + b.el.dataset.act + (b.el.dataset.v || '') + (b.el.classList.contains('tile') ? '' : 'b'), (r.left + r.right) / 2, (r.top + r.bottom) / 2, Math.min(r.width, r.height) / 2, { rect: r, release: true, gaze: false });
+      this.hot(b.el, st.hover > 0.5);
+      if (st.handHover && b.el.dataset.act === 'play') { const q = b.go || r, c = inp.cursor; if (c.x > q.left - 16 && c.x < q.right + 16 && c.y > q.top - 16 && c.y < q.bottom + 16) rest = b.el; }
+      if (st.selected) { this.fling = 0; this.act(b.el); return; }
     }
+    // resting-hand ring, for camera hands only; whatever is under the hand on arrival stays locked until it moves off
+    if (!hand || inp.allHands().some((h) => h.pinch)) rest = null;
+    if (this.lock) { if (!rest && this.t > 0.6) this.lock = false; rest = null; }
+    if (rest !== this.dwellEl) { this.dwell(rest, 0); this.dwellT = 0; }
+    if (rest) { this.dwellT += dt; this.dwell(rest, Math.min(1, this.dwellT / DWELL)); if (this.dwellT >= DWELL) { this.dwell(null, 0); this.lock = true; this.start(rest.dataset.v, rest); } }
   }
-
-  // ------------------------------------------------------------------ art
-  drawBack() {
-    if (!this.built || app.scenes.name !== 'hub') return;
-    const c = this.art, w = c.clientWidth, h = c.clientHeight;
-    if (!w || !h) return;
-    const dpr = app.dpr || 1, PW = Math.round(w * dpr), PH = Math.round(h * dpr);
-    if (c.width !== PW || c.height !== PH) { c.width = PW; c.height = PH; }
-    const x = this.artCtx, g = CATALOG[this.sel], acc = g.accent, t = app.t;
-    const cx = w / 2, cy = h / 2, s = Math.min(w * 0.5, h) * 0.26;
-    x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    x.clearRect(0, 0, w, h);
-    x.save();
-    x.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 3; k++) {
-      x.strokeStyle = rgba(k ? '#ffffff' : acc, k ? 0.1 : 0.4); x.lineWidth = k ? 1 : 1.5;
-      x.beginPath(); x.ellipse(cx, cy, s * (1.9 + k * 0.45), s * (0.62 + k * 0.14), t * 0.15 * (k % 2 ? -1 : 1), 0, TAU); x.stroke();
-    }
-    for (let k = 0; k < 6; k++) {
-      const a = t * 0.5 + (k / 6) * TAU, rr = s * 1.9;
-      x.drawImage(app.particles.spriteCanvas(k % 2 ? '#ffffff' : acc), cx + Math.cos(a) * rr - 5, cy + Math.sin(a) * rr * 0.33 - 5, 10, 10);
-    }
-    x.restore();
-    drawCue(x, g.cue, cx, cy, s, t, { accent: acc });
-    // the selected card's icon moves too; the one before it settles back to its still pose
-    if (this.animI !== undefined && this.animI !== this.sel) this.paintCard(this.cards[this.animI], false);
-    this.animI = this.sel;
-    this.paintCard(this.cards[this.sel], true);
-  }
+  hot(el, on) { this.mark(el, 'hover', on); if (el.classList.contains('tile')) { const t = this.tiles.find((x) => x.el === el); t.hot = on; } }
 }
+const EMPTY = document.createElement('canvas'); EMPTY.width = EMPTY.height = 1;

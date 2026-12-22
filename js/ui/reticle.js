@@ -31,7 +31,10 @@ export class Reticle {
     this._hover(ctx);
     this._twoHand(ctx);
     this._rune(ctx);
-    for (const h of inp.allHands()) this._hand(ctx, h);
+    for (const h of inp.allHands()) {
+      if (h.source === 'mouse' && (app.overlays.active || ['hub', 'intro'].includes(app.scenes.name))) continue; // the system cursor is showing
+      this._hand(ctx, h);
+    }
     this._tip(ctx);
   }
 
@@ -40,7 +43,7 @@ export class Reticle {
     const tip = app.ui.tip, c = app.input.cursor;
     if (!tip || !c.active) return;
     ctx.save();
-    ctx.font = '600 13px Inter, sans-serif';
+    ctx.font = '700 15px Nunito, sans-serif';
     const w = ctx.measureText(tip.text).width + 24, h = 28;
     let x = c.x + 26, y = c.y - 44;
     if (x + w > app.W - 8) x = c.x - 26 - w;
@@ -64,6 +67,9 @@ export class Reticle {
     }
     const small = !h.primary;
     ctx.save();
+    // a solid ring with a dark edge, so the hand shows on light pages and bright skies alike
+    { const r = (17 - 8 * T) * (small ? 0.7 : 1); ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(14,18,48,.55)'; ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, TAU); ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = h.pinch ? '#ffd34d' : '#ffffff'; ctx.stroke(); ctx.fillStyle = h.pinch ? '#ffd34d' : 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(h.x, h.y, 3 + T * 3, 0, TAU); ctx.fill(); }
+    if (app.scenes.current?.solid || app.overlays.active) { ctx.restore(); return; }
     ctx.globalCompositeOperation = 'lighter';
     const R = (18 - 10 * T) * (small ? 0.7 : 1);
     const spr = app.particles.spriteCanvas(h.pinch ? '#ffffff' : acc);
@@ -128,7 +134,7 @@ export class Reticle {
       }
       ctx.stroke();
     }
-    ctx.font = '600 14px Sora, sans-serif'; ctx.textAlign = 'center';
+    ctx.font = '600 14px Nunito, sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = rgba('#ffffff', 0.9);
     ctx.fillText(`× ${app.zoom.toFixed(2)}`, (th.ax + th.bx) / 2, (th.ay + th.by) / 2 - 24);
     ctx.restore();

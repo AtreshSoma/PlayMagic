@@ -9,17 +9,15 @@ import { SCORED_GAMES } from '../games/catalog.js';
 /** Calendar day number (local date), stable across time zones' midnight for one player. */
 export const dayNumber = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 
-/** Target per game: roughly what a confident second attempt scores. */
-const TARGET = {
-  rails: 2600, kingdom: 1400, rally: 4200, keeper: 1600, slice: 1600, runner: 2400, beat: 14000,
-  lightmirror: 2000, gate: 1400, echo: 900, starcatcher: 1200, weaver: 1800, archer: 1200,
-};
-const POOL = SCORED_GAMES.filter((g) => TARGET[g.id]);
+/** Halfway between the bronze and silver goals: what a confident second attempt scores. */
+const targetFor = (g) => Math.round((g.goals[0] + g.goals[1]) / 100) * 50;
+/** Every scored game one child can play alone. */
+const POOL = SCORED_GAMES.filter((g) => g.id !== 'keeperduo');
 
-/** Today's challenge: { day, game, name, target, seed }. */
+/** Today's challenge: { day, game, name, accent, target, seed }. */
 export function today(d = new Date()) {
   const day = dayNumber(d), g = POOL[((day % POOL.length) + POOL.length) % POOL.length];
-  return { day, game: g.id, name: g.name, accent: g.accent, target: TARGET[g.id], seed: Math.imul(day, 2654435761) >>> 0 };
+  return { day, game: g.id, name: g.name, accent: g.accent, target: targetFor(g), seed: Math.imul(day, 2654435761) >>> 0 };
 }
 
 /**

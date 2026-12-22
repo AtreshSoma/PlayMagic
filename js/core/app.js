@@ -13,17 +13,17 @@ export const app = {
 
   // Systems (assigned in main.js)
   input: null, ui: null, audio: null, particles: null, fx: null,
-  tapestry: null, mirror: null, hud: null, store: null, scenes: null,
+  world: null, mirror: null, hud: null, store: null, scenes: null,
   overlays: null, mood: null, vision: null, actions: null,
 
   // Living world state
-  theme: null, themeKey: 'astral', intensity: 1,
-  zoom: 1,                 // two-hand expansion / celestial zoom
+  theme: null, themeKey: 'day', intensity: 1,
+  zoom: 1,                 // two-hand expansion 
   bloom: 0,                // combo bloom 0..1 (games)
   levitate: 0,             // raised-brow levitation 0..1
-  brightBoost: 0,          // tapestry brightening 0..1
+  brightBoost: 0,          // world brightening 0..1
   gravity: { x: 0, y: 1 }, // unit vector, rotated by head tilt
   timeScale: 1,            // particle time (peace-sign freeze dips it)
   snapshotPending: false,  // set by a peace sign; main.js captures after render
-  dock: null, pill: null,
+  bar: null, pill: null,
 };

@@ -18,6 +18,8 @@ export const TUNE = {
   swipeStraight: 2.2,     // main axis must beat the other by this factor
   swipeCooldown: 0.9,     // s between swipes
 
+  sameHand: 0.2,          // of the longer screen side: how far a hand may move between two camera frames and still be itself
+
   // --- gestures (gestures.js)
   fistHoldWell: 0.35,     // s of fist before a gravity well opens
   peaceCooldown: 0.6,     // s between peace-sign events (snapshots, freezes)

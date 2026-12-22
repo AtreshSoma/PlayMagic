@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// MediaPipe Tasks Vision helpers shared by AETHERIA and the Wonderland Portal.
+// MediaPipe Tasks Vision helpers shared by PlayMagic and the Wonderland Portal.
 // Camera frames are processed only in the browser; only code and model files
 // are downloaded.
 // ---------------------------------------------------------------------------

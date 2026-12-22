@@ -1,44 +1,44 @@
 // ---------------------------------------------------------------------------
-// Always-visible "Home" button, top-left, in every game and the tutorial.
-//   mouse / touch  click or tap
-//   keyboard       Tab to it + Enter (Esc also goes back everywhere)
-//   camera hand    pinch it; during live play the pinch must be HELD for
-//                  HOLD seconds (a ring fills) so a stray pinch never ends a round
-// Its rectangle is cached and re-measured a few times a second.
+// Home and Pause, top-left, in every game (the tutorial shows Skip).
+//   mouse / touch  click or tap          keyboard  Tab + Enter; Esc pauses
+//   camera hand    pinch; during live play the pinch must be HELD for half a
+//                  second (a ring fills), so a stray pinch never ends a round
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
+import { SVG } from './chrome.js';
 
 const HOLD = 0.5;
 
-export class BackButton {
+export class GameBar {
   constructor() {
-    this.el = document.getElementById('back');
-    this.el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg><span>Home</span><i class="back-ring" aria-hidden="true"></i>';
-    this.el.addEventListener('click', (e) => { if (e.detail === 0) this.go(); }); // keyboard / screen readers; pointers arrive via the gesture UI
-    this.shown = null; this.boxFrame = -99;
+    this.el = document.getElementById('gamebar');
+    this.el.innerHTML = `<button type="button" class="bar-btn chrome" data-k="home">${SVG.home}<span>Home</span><i class="ring" aria-hidden="true"></i></button><button type="button" class="bar-btn chrome" data-k="pause" aria-label="Pause">${SVG.pause}<i class="ring" aria-hidden="true"></i></button>`;
+    this.btns = [...this.el.children];
+    for (const b of this.btns) b.addEventListener('click', (e) => { if (e.detail === 0) this.go(b.dataset.k); }); // keyboard; pointers arrive via the gesture UI
+    this.shown = ''; this.boxFrame = -99;
   }
 
-  go() {
+  go(k) {
     app.audio.click();
-    if (app.scenes.name === 'initiation') app.actions.back(); // skips the tutorial, then Home
+    if (k === 'pause') app.overlays.open('pause');
+    else if (app.scenes.name === 'initiation') app.actions.back(); // skips the tutorial
     else app.actions.goHub();
   }
 
   update() {
-    const sc = app.scenes.current, n = app.scenes.name;
-    const show = !!sc?.isGame || n === 'initiation';
-    if (show !== this.shown) {
-      this.shown = show;
-      this.el.classList.toggle('show', show);
-      this.el.tabIndex = show ? 0 : -1;
-      this.el.setAttribute('aria-hidden', String(!show));
-      this.boxFrame = -99;
+    const sc = app.scenes.current, tut = app.scenes.name === 'initiation', playing = !!sc?.isGame && sc.state === 'play';
+    const mode = tut ? 'tut' : playing ? 'play' : sc?.isGame ? 'game' : '';
+    if (mode !== this.shown) {
+      this.shown = mode; this.boxFrame = -99;
+      this.el.classList.toggle('show', !!mode); this.el.inert = !mode;
+      this.btns[0].querySelector('span').textContent = tut ? 'Skip' : 'Home'; this.btns[0].setAttribute('aria-label', tut ? 'Skip' : 'Home'); this.btns[1].hidden = !playing;
     }
-    if (!show || app.overlays.active || app.scenes.trans) return;
-    if (app.frame - this.boxFrame > 10) { this.boxFrame = app.frame; this.box = this.el.getBoundingClientRect(); }
-    const playing = !!sc.isGame && sc.state === 'play', hand = app.input.cursor.source === 'hand';
-    const hold = playing && hand ? HOLD : 0;
-    const st = app.ui.targetEl('back', this.el, { layer: 'global', box: this.box, hold, release: !hold, gaze: false, tip: 'go Home' });
-    if (st.selected) this.go();
+    if (!mode || app.overlays.active || app.scenes.trans) return;
+    if (app.frame - this.boxFrame > 10) { this.boxFrame = app.frame; this.boxes = this.btns.map((b) => b.getBoundingClientRect()); }
+    const hold = playing && app.input.cursor.source === 'hand' ? HOLD : 0;
+    this.btns.forEach((b, i) => {
+      if (b.hidden) return;
+      if (app.ui.targetEl('bar-' + b.dataset.k, b, { layer: 'global', box: this.boxes[i], hold, release: !hold, gaze: false }).selected) this.go(b.dataset.k);
+    });
   }
 }

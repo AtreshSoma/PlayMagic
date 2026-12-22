@@ -1,30 +1,63 @@
 // ---------------------------------------------------------------------------
 // SHADOW PUPPETS · a lantern-lit shadow theatre (free play)
-// Your hands become shadows on a warm paper wall. Hand shapes call animal
-// spirits out of the shadows, each with its own little scene and sound:
-//   peace sign  → rabbit (hops away)         open palm   → bird (flaps up)
-//   fist        → turtle (plods along)        thumbs up   → dog (wags, barks)
-//   pointing    → snail (leaves a sparkle)    two open palms, side by side → butterfly
-// The Spellbook-style counter shows how many of the six spirits you've met.
-// Without a camera: hold H P F T (or I to point) and move the mouse; your
-// pointer casts a hand shadow.
+// Your hands become shadows on a warm paper screen. Hold a shape and an animal
+// steps out of it:
+//   peace sign  → rabbit (hops away)         open hand   → bird (flaps up)
+//   fist        → turtle (plods along)       thumbs up   → dog (a reindeer at Christmas)
+//   pointing    → snail                      two open hands → butterfly
+// The row of animals along the top shows which of the six you have met.
+// Tapping one makes its shape for you (touch, mouse or a pinch); on a keyboard
+// hold P H F T I B.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { GameBase, HUD_Y } from './base.js';
+import { GameBase } from './base.js';
+import { isXmas } from './art.js';
 import { glowText } from '../ui/draw.js';
-import { TAU, clamp, rgba, rand } from '../core/util.js';
+import { drawKey } from '../ui/signifiers.js';
+import { TAU, clamp, rand } from '../core/util.js';
 
 const SPIRITS = {
-  rabbit: { pose: 'peace', name: 'Rabbit', note: 74 },
-  bird: { pose: 'open', name: 'Bird', note: 79 },
-  turtle: { pose: 'fist', name: 'Turtle', note: 55 },
-  dog: { pose: 'thumbsUp', name: 'Dog', note: 62 },
-  snail: { pose: 'point', name: 'Snail', note: 67 },
-  butterfly: { pose: 'frame', name: 'Butterfly', note: 84 },
+  rabbit: { pose: 'peace', name: 'Rabbit', note: 74, key: 'P', life: 3.4 },
+  bird: { pose: 'open', name: 'Bird', note: 79, key: 'H', life: 3.4 },
+  turtle: { pose: 'fist', name: 'Turtle', note: 55, key: 'F', life: 6 },
+  dog: { pose: 'thumbsUp', name: 'Dog', xmas: 'Reindeer', note: 62, key: 'T', life: 3.8 },
+  snail: { pose: 'point', name: 'Snail', note: 67, key: 'I', life: 6 },
+  butterfly: { pose: 'frame', name: 'Butterfly', note: 84, key: 'B', life: 3.8 },
 };
-const HOLD = 0.45; // s a shape is held before its spirit appears
-const INK = 'rgba(28, 14, 20, 0.88)';
+const KINDS = Object.keys(SPIRITS);
+const nameOf = (k) => (isXmas() && SPIRITS[k].xmas) || SPIRITS[k].name;
+const HOLD = 0.45; // s a shape is held before its animal appears
+const INK = 'rgba(44, 20, 34, 0.92)';
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+
+/** An animal silhouette facing right, about 2 s wide and standing on (x, y). Uses the current fill colour. */
+export function drawShadowAnimal(g, kind, x, y, s, t = 0, dir = 1, eye = '#ffe3ad') {
+  g.save(); g.translate(x, y); g.scale(dir * s, s); g.strokeStyle = g.fillStyle; g.lineCap = 'round'; g.lineJoin = 'round';
+  const oval = (cx, cy, rx, ry, a = 0) => { g.beginPath(); g.ellipse(cx, cy, rx, ry, a, 0, TAU); g.fill(); };
+  const line = (w, ...p) => { g.lineWidth = w; g.beginPath(); p.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke(); };
+  const eyeAt = (cx, cy, r = 0.05) => { const f = g.fillStyle; g.fillStyle = eye; oval(cx, cy, r, r); g.fillStyle = f; };
+  if (kind === 'rabbit') {
+    const e = Math.sin(t * 7) * 0.1; oval(-0.12, -0.42, 0.5, 0.38, -0.12); oval(-0.34, -0.26, 0.3, 0.26); oval(0.42, -0.76, 0.27, 0.22, 0.15); oval(0.26, -1.22, 0.085, 0.34, -0.22 + e); oval(0.44, -1.24, 0.085, 0.34, 0.02 + e); oval(-0.64, -0.46, 0.14, 0.14); oval(-0.28, -0.06, 0.28, 0.08); oval(0.28, -0.08, 0.15, 0.08); line(0.13, [0.2, -0.4], [0.28, -0.1]); eyeAt(0.5, -0.8);
+  } else if (kind === 'bird') {
+    const f = Math.sin(t * 13); oval(0, 0, 0.44, 0.24, -0.12); oval(0.42, -0.2, 0.2, 0.18); g.beginPath(); g.moveTo(0.58, -0.28); g.lineTo(0.84, -0.18); g.lineTo(0.58, -0.1); g.fill(); g.beginPath(); g.moveTo(-0.3, -0.04); g.lineTo(-0.94, -0.12); g.lineTo(-0.84, 0.06); g.lineTo(-0.92, 0.22); g.lineTo(-0.3, 0.14); g.fill();
+    g.beginPath(); g.moveTo(0.2, -0.06); g.quadraticCurveTo(0.1, -0.7 * f - 0.1, -0.35, -1.05 * f); g.quadraticCurveTo(-0.32, -0.5 * f, -0.28, 0.04); g.fill(); eyeAt(0.47, -0.24, 0.04);
+  } else if (kind === 'turtle') {
+    const k = Math.sin(t * 5) * 0.08; g.beginPath(); g.moveTo(-0.68, -0.22); g.bezierCurveTo(-0.62, -0.98, 0.5, -0.98, 0.58, -0.22); g.closePath(); g.fill(); line(0.24, [0.5, -0.3], [0.76, -0.5 + k * 0.4]); oval(0.84, -0.54 + k * 0.4, 0.2, 0.16); line(0.2, [-0.42, -0.22], [-0.42 + k, -0.08]); line(0.2, [0.32, -0.22], [0.32 - k, -0.08]); line(0.1, [-0.66, -0.2], [-0.84, -0.12]); eyeAt(0.9, -0.58 + k * 0.4, 0.04);
+    const f = g.strokeStyle; g.strokeStyle = eye; g.globalAlpha *= 0.4; line(0.035, [-0.36, -0.3], [-0.22, -0.56], [0.12, -0.56], [0.26, -0.3]); line(0.035, [-0.22, -0.56], [-0.3, -0.7]); line(0.035, [0.12, -0.56], [0.22, -0.7]); g.strokeStyle = f;
+  } else if (kind === 'dog' && isXmas()) {
+    const k = Math.sin(t * 9) * 0.06; oval(-0.08, -0.72, 0.5, 0.24); for (const [lx, m] of [[-0.44, 1], [-0.32, -1], [0.2, -1], [0.32, 1]]) line(0.095, [lx, -0.6], [lx + k * m, -0.04]); g.beginPath(); g.moveTo(0.18, -0.82); g.lineTo(0.5, -1.3); g.lineTo(0.7, -1.16); g.lineTo(0.44, -0.6); g.fill(); oval(0.68, -1.24, 0.24, 0.14, 0.25); oval(0.44, -1.36, 0.13, 0.055, -0.5);
+    line(0.05, [0.55, -1.34], [0.46, -1.72], [0.56, -1.92]); line(0.05, [0.48, -1.6], [0.26, -1.72]); line(0.05, [0.62, -1.36], [0.72, -1.68], [0.9, -1.8]); line(0.05, [0.7, -1.6], [0.68, -1.82]); oval(-0.6, -0.8, 0.12, 0.08, -0.6); eyeAt(0.7, -1.29, 0.035); const f = g.fillStyle; g.fillStyle = '#ff4b4b'; oval(0.91, -1.17, 0.075, 0.075); g.fillStyle = f;
+  } else if (kind === 'dog') {
+    const w = Math.sin(t * 18) * 0.16; oval(-0.06, -0.56, 0.52, 0.25); for (const lx of [-0.44, -0.28, 0.2, 0.36]) line(0.14, [lx, -0.46], [lx, -0.07]); oval(0.5, -0.92, 0.27, 0.23); oval(0.76, -0.84, 0.2, 0.12); oval(0.36, -0.86, 0.1, 0.25, 0.25); line(0.12, [0.32, -0.6], [0.46, -0.84]); line(0.11, [-0.52, -0.66], [-0.72, -0.84], [-0.78 + w, -1.08]); eyeAt(0.58, -0.98, 0.045);
+  } else if (kind === 'snail') {
+    const k = Math.sin(t * 3) * 0.05; g.beginPath(); g.moveTo(-0.85, 0); g.quadraticCurveTo(-0.4, -0.3, 0.3, -0.2); g.quadraticCurveTo(0.5, -0.3, 0.5, -0.62); g.quadraticCurveTo(0.6, -0.84, 0.8, -0.68); g.quadraticCurveTo(0.86, -0.2, 0.62, 0); g.closePath(); g.fill(); oval(-0.12, -0.5, 0.46, 0.44); line(0.05, [0.6, -0.72], [0.54 + k, -1.04]); line(0.05, [0.72, -0.72], [0.8 + k, -1.02]); oval(0.54 + k, -1.06, 0.06, 0.06); oval(0.8 + k, -1.04, 0.06, 0.06);
+    g.strokeStyle = eye; g.globalAlpha *= 0.45; g.lineWidth = 0.05; g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i * 0.33, r = 0.03 + i * 0.0085; g.lineTo(-0.12 + Math.cos(a) * r, -0.5 + Math.sin(a) * r); } g.stroke();
+  } else if (kind === 'butterfly') {
+    const f = 0.35 + 0.65 * Math.abs(Math.sin(t * 8)); for (const m of [-1, 1]) { g.save(); g.scale(m * f, 1); g.beginPath(); g.moveTo(0, -0.05); g.bezierCurveTo(0.2, -0.85, 1.05, -0.9, 0.95, -0.35); g.bezierCurveTo(0.9, 0, 0.4, 0.05, 0, 0.05); g.fill(); g.beginPath(); g.moveTo(0, 0.02); g.bezierCurveTo(0.6, 0, 0.85, 0.3, 0.62, 0.6); g.bezierCurveTo(0.4, 0.8, 0.1, 0.4, 0, 0.12); g.fill(); eyeAt(0.62, -0.42, 0.11); eyeAt(0.45, 0.38, 0.075); g.restore(); }
+    oval(0, 0, 0.08, 0.4); line(0.04, [-0.02, -0.36], [-0.16, -0.66]); line(0.04, [0.02, -0.36], [0.16, -0.66]);
+  }
+  g.restore();
+}
 
 export class PuppetsGame extends GameBase {
   constructor() {
@@ -32,52 +65,61 @@ export class PuppetsGame extends GameBase {
     this.trackNeeds = null;
     this.duration = Infinity; this.maxLives = 0;
     this.needs = { face: false };
-    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: true, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
+    this.hideSelf = true; // the shadows are the player's picture
+    this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
     this.cues = [{ cue: 'peace', key: 'P' }, { cue: 'open', key: 'H' }, { cue: 'fist', key: 'F' }, { cue: 'thumbsUp', key: 'T' }];
   }
 
   playCoach() {
     return app.mode === 'camera'
-      ? { icon: 'peace', html: 'Make <b>shapes with your hands</b>: who comes out of the shadows?<small>Try a peace sign, an open palm, a fist, a thumbs up, pointing, or two palms</small>' }
-      : { icon: 'pinch', html: 'Hold <b>P H F T</b> (or <b>I</b> to point) and move the mouse<small>Each shape calls a different spirit</small>' };
+      ? { icon: 'peace', html: 'Make a <b>hand shape</b> and hold it. Who comes out?<small>Try peace, an open hand, a fist, thumbs up, pointing, or two open hands</small>' }
+      : { icon: 'pinch', html: '<b>Click an animal</b> at the top to make its shape<small>Or hold P H F T I B and move the mouse</small>' };
   }
 
-  reset() { this.actors = []; this.holdT = {}; this.met = new Set(app.store.data.puppetsMet || []); this.cool = {}; }
+  reset() { this.actors = []; this.holdT = {}; this.cool = {}; this.met = new Set(app.store.data.puppetsMet || []); this.pick = null; this.badges = []; this.cur = null; }
 
   /** The shape being made and where (first matching hand). */
   shape() {
     const inp = app.input, g = inp.gest, m = inp.mouseHand;
-    if (g.has('frame')) { const F = g.frame; return { pose: 'frame', x: (F.ax + F.bx) / 2, y: (F.ay + F.by) / 2 }; }
-    if (m.present && inp.fb.held('KeyI')) return { pose: 'point', x: m.x, y: m.y };
+    if (this.pick) return { pose: SPIRITS[this.pick.kind].pose, x: this.pick.x, y: this.pick.y, picked: true };
+    if (g.has('frame')) { const F = g.frame, key = m.keyPose === 'frame'; return { pose: 'frame', x: key ? m.x : (F.ax + F.bx) / 2, y: key ? m.y : (F.ay + F.by) / 2 }; }
+    if (inp.fb.held('KeyI')) return { pose: 'point', x: m.x, y: m.y };
     for (const h of inp.allHands()) {
-      const pose = h.peace ? 'peace' : h.thumbsUp ? 'thumbsUp' : h.fist ? 'fist' : h.pointing ? 'point' : (h.source === 'mouse' ? m.keyPose === 'open' : h.open) ? 'open' : null;
-      if (pose) return { pose, x: h.source === 'mouse' ? h.x : h.palmX, y: h.source === 'mouse' ? h.y : h.palmY };
+      const mouse = h.source === 'mouse', pose = h.peace ? 'peace' : h.thumbsUp ? 'thumbsUp' : h.fist ? 'fist' : h.pointing ? 'point' : (mouse ? m.keyPose === 'open' : h.open) ? 'open' : null;
+      if (pose) return { pose, x: mouse ? h.x : h.palmX, y: mouse ? h.y : h.palmY };
     }
     return null;
   }
 
   summon(kind, x, y) {
-    const sp = SPIRITS[kind], dir = x < app.W / 2 ? 1 : -1;
-    this.actors.push({ kind, x, y, t: 0, dir, life: kind === 'turtle' || kind === 'snail' ? 6 : 3.4, seed: rand(TAU) });
+    const sp = SPIRITS[kind], first = !this.met.has(kind), S = this.size();
+    this.actors.push({ kind, x: clamp(x, S, app.W - S), y: clamp(y, app.H * 0.36, app.H * 0.84), t: 0, dir: x < app.W / 2 ? 1 : -1, life: sp.life, seed: rand(TAU) });
+    if (this.actors.length > 8) this.actors.shift();
     app.audio.pluck(440 * Math.pow(2, (sp.note - 69) / 12), { vel: 0.5, dur: 1, bright: 0.6 });
-    if (kind === 'dog') setTimeout(() => app.audio.drum?.('tom', 0.5), 160);
-    if (!this.met.has(kind)) {
-      this.met.add(kind);
-      app.store.data.puppetsMet = [...this.met]; app.store.save();
-      app.fx.text(app.W / 2, app.H * 0.24, `You met the ${sp.name}! · ${this.met.size} of 6`, { color: '#ffd9a0', size: 24, dur: 1.8 });
-      if (this.met.size === 6) app.audio.victory();
-    }
+    if (kind === 'dog') { if (isXmas()) for (let i = 0; i < 3; i++) app.audio.chime(1760, { vel: 0.2, bright: 1, dur: 0.6, when: 0.15 + i * 0.14 }); else app.audio.drum('tom', 0.5, 0, 0.16); }
+    if (!first) return;
+    this.met.add(kind); app.store.data.puppetsMet = [...this.met]; app.store.save();
+    const all = this.met.size === KINDS.length;
+    app.fx.text(app.W / 2, app.H * 0.3, all ? 'You met everyone!' : `Hello, ${nameOf(kind)}!`, { color: '#ffffff', size: 34, dur: 1.8 });
+    if (all) app.audio.victory();
   }
 
+  size() { return clamp(Math.min(app.W, app.H) * 0.1, 46, 100); }
+
   play(dt) {
-    const s = this.shape();
-    for (const k of Object.keys(this.cool)) this.cool[k] -= dt;
-    for (const kind of Object.keys(SPIRITS)) {
-      const on = s && s.pose === SPIRITS[kind].pose;
-      this.holdT[kind] = on ? (this.holdT[kind] || 0) + dt : 0;
-      if (on && this.holdT[kind] >= HOLD && (this.cool[kind] || 0) <= 0) { this.summon(kind, s.x, s.y); this.cool[kind] = 2.2; }
+    // the animals along the top are buttons: each one makes its hand shape for a moment
+    const W = app.W, n = KINDS.length, narrow = W < 860, r = narrow ? Math.min(27, (W - 24) / n / 2 - 3) : 30, gap = r * 2 + (narrow ? 6 : 14), y0 = narrow ? 104 : 46;
+    this.badges = KINDS.map((kind, i) => { const x = W / 2 + (i - (n - 1) / 2) * gap, st = app.ui.target('puppet-' + kind, x, y0, r, {}); return { kind, x, y: y0, r, st }; });
+    const hit = this.badges.find((b) => b.st.selected);
+    if (hit) { this.pick = { kind: hit.kind, x: W * rand(0.3, 0.7), y: app.H * rand(0.52, 0.68), t: 1.1 }; this.holdT = {}; this.cool[hit.kind] = 0; app.audio.click(); }
+    if (this.pick) { const fb = app.input.fb; if (fb.down && fb.y > y0 + r * 2) { this.pick.x = fb.x; this.pick.y = fb.y; } if ((this.pick.t -= dt) <= 0) this.pick = null; }
+
+    const s = this.cur = this.shape();
+    for (const kind of KINDS) {
+      this.cool[kind] = (this.cool[kind] || 0) - dt;
+      const on = s?.pose === SPIRITS[kind].pose; this.holdT[kind] = on ? (this.holdT[kind] || 0) + dt : 0;
+      if (on && this.holdT[kind] >= HOLD && this.cool[kind] <= 0) { this.summon(kind, s.x, s.y); this.cool[kind] = 2.2; }
     }
-    this.cur = s;
     for (const a of this.actors) a.t += dt;
     this.actors = this.actors.filter((a) => a.t < a.life);
   }
@@ -85,89 +127,64 @@ export class PuppetsGame extends GameBase {
   // ------------------------------------------------------------------ draw
   drawBack(ctx) {
     if (this.state === 'intro') return;
-    const W = app.W, H = app.H, t = app.t;
-    // warm paper wall lit by a flickering lantern
-    ctx.save();
-    const flick = 0.92 + 0.08 * Math.sin(t * 7) * Math.sin(t * 2.3);
-    const g = ctx.createRadialGradient(W / 2, H * 0.45, 40, W / 2, H * 0.45, Math.max(W, H) * 0.7);
-    g.addColorStop(0, `rgba(255, 214, 150, ${0.55 * flick})`); g.addColorStop(0.55, 'rgba(200, 120, 70, 0.32)'); g.addColorStop(1, 'rgba(40, 14, 30, 0.6)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-    // hand shadows (camera hands: thick bones + palm; mouse: a simple hand shape)
-    const inp = app.input;
+    const W = app.W, H = app.H, t = app.t, inp = app.input;
+    // the paper screen, lit from behind by a flickering lantern; the curtains (fx/world.js) frame it
+    const lit = 0.96 + 0.04 * Math.sin(t * 7) * Math.sin(t * 2.3), g = ctx.createRadialGradient(0, 0, 0.04, 0, 0, 1);
+    g.addColorStop(0, `rgba(255, 240, 204, ${lit})`); g.addColorStop(0.5, 'rgba(255, 212, 144, .94)'); g.addColorStop(0.78, 'rgba(246, 168, 100, .72)'); g.addColorStop(1, 'rgba(214, 118, 72, 0)');
+    ctx.save(); ctx.translate(W / 2, H * 0.53); ctx.scale(W * (W > 700 ? 0.44 : 0.6), H * 0.52); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, TAU); ctx.fill(); ctx.restore();
+
     ctx.save(); ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const h of inp.hands) {
       if (!h.present) continue;
-      const P = h.pts, w = Math.max(10, h.scale * 0.32);
-      ctx.lineWidth = w;
+      const P = h.pts; ctx.lineWidth = Math.max(12, h.scale * 0.34);
       ctx.beginPath(); for (const [a, b] of BONES) { ctx.moveTo(P[a].x, P[a].y); ctx.lineTo(P[b].x, P[b].y); } ctx.stroke();
-      ctx.beginPath(); for (const [i, k] of [[0, 0], [1, 1], [5, 2], [9, 3], [13, 4], [17, 5]]) k ? ctx.lineTo(P[i].x, P[i].y) : ctx.moveTo(P[i].x, P[i].y); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, k) => (k ? ctx.lineTo(P[i].x, P[i].y) : ctx.moveTo(P[i].x, P[i].y))); ctx.closePath(); ctx.fill();
     }
-    const m = inp.mouseHand;
-    if (m.present && !inp.cameraHandsPresent) this.mouseShadow(ctx, m.x, m.y, m.keyPose || (inp.fb.held('KeyI') ? 'point' : 'open'));
+    const m = inp.mouseHand, S = this.size() / 62;
+    if (this.pick) this.handShadow(ctx, this.pick.x, this.pick.y, SPIRITS[this.pick.kind].pose, S);
+    else if (m.present && !inp.cameraHandsPresent && this.state === 'play') this.handShadow(ctx, m.x, m.y, inp.fb.held('KeyI') ? 'point' : m.keyPose || 'open', S);
     ctx.restore();
-    // shape progress ring
+
     if (this.cur) {
-      const k = Math.max(...Object.keys(SPIRITS).map((kind) => (this.holdT[kind] || 0) / HOLD));
-      if (k > 0 && k < 1) { ctx.save(); ctx.strokeStyle = 'rgba(255, 220, 160, 0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(this.cur.x, this.cur.y - 90, 16, -Math.PI / 2, -Math.PI / 2 + clamp(k) * TAU); ctx.stroke(); ctx.restore(); }
+      const k = Math.max(...KINDS.map((kind) => (this.holdT[kind] || 0) / HOLD));
+      if (k > 0 && k < 1) { ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(this.cur.x, this.cur.y - 110 * S, 18, -Math.PI / 2, -Math.PI / 2 + clamp(k) * TAU); ctx.stroke(); ctx.restore(); }
     }
     for (const a of this.actors) this.drawActor(ctx, a);
   }
 
-  mouseShadow(ctx, x, y, pose) {
-    ctx.save(); ctx.translate(x, y);
-    ctx.beginPath(); ctx.ellipse(0, 18, 34, 40, 0, 0, TAU); ctx.fill();
-    ctx.lineWidth = 15;
-    const up = { open: [1, 1, 1, 1], peace: [1, 1, 0, 0], point: [1, 0, 0, 0], fist: [0, 0, 0, 0], thumbsUp: [0, 0, 0, 0] }[pose] || [1, 1, 1, 1];
-    [-22, -8, 7, 21].forEach((fx, i) => { ctx.beginPath(); ctx.moveTo(fx, -10); ctx.lineTo(fx * 1.1, up[i] ? -62 : -18); ctx.stroke(); });
-    ctx.beginPath(); ctx.moveTo(-30, 14); ctx.lineTo(pose === 'thumbsUp' ? -32 : -52, pose === 'thumbsUp' ? -46 : -6); ctx.stroke();
+  /** The hand shadow for players without a camera. */
+  handShadow(ctx, x, y, pose, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    if (pose === 'frame') { ctx.translate(-46, 0); this.palm(ctx, 'open', -1); ctx.translate(92, 0); this.palm(ctx, 'open', 1); } else this.palm(ctx, pose, 1);
     ctx.restore();
+  }
+  palm(ctx, pose, flip) {
+    ctx.save(); ctx.scale(flip, 1); ctx.beginPath(); ctx.ellipse(0, 18, 32, 38, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.roundRect(-20, 40, 40, 46, 12); ctx.fill(); ctx.lineWidth = 15;
+    const up = { peace: [1, 1, 0, 0], point: [1, 0, 0, 0], fist: [0, 0, 0, 0], thumbsUp: [0, 0, 0, 0] }[pose] || [1, 1, 1, 1], spread = pose === 'peace' ? 1.7 : 1.25;
+    [-23, -8, 8, 22].forEach((fx, i) => { ctx.beginPath(); ctx.moveTo(fx, -4); ctx.lineTo(up[i] ? fx * spread : fx, up[i] ? -62 + Math.abs(i - 1.4) * 6 : -16); ctx.stroke(); });
+    ctx.beginPath(); ctx.moveTo(-26, 18); if (pose === 'thumbsUp') ctx.lineTo(-30, -52); else if (pose === 'open' || pose === 'frame') ctx.lineTo(-56, -8); else ctx.lineTo(-20, -2); ctx.stroke(); ctx.restore();
   }
 
   drawActor(ctx, a) {
-    const p = a.t / a.life, fade = Math.min(1, a.t * 4, (1 - p) * 5), d = a.dir;
-    let x = a.x, y = a.y;
-    ctx.save(); ctx.globalAlpha = fade; ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineCap = 'round';
-    if (a.kind === 'rabbit') {
-      x += d * a.t * 160; const hop = Math.abs(Math.sin(a.t * 7)) * 46; y -= hop + 40;
-      ctx.beginPath(); ctx.ellipse(x, y, 30, 22, 0, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + d * 26, y - 14, 14, 0, TAU); ctx.fill();
-      ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(x + d * 26, y - 22); ctx.lineTo(x + d * 18, y - 56); ctx.moveTo(x + d * 30, y - 22); ctx.lineTo(x + d * 34, y - 58); ctx.stroke();
-    } else if (a.kind === 'bird') {
-      x += d * a.t * 120; y -= a.t * 110 + 40; const flap = Math.sin(a.t * 14) * 0.8;
-      ctx.beginPath(); ctx.ellipse(x, y, 18, 9, 0, 0, TAU); ctx.fill();
-      ctx.lineWidth = 7;
-      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + s * 22, y - 20 * flap - 10, x + s * 44, y - 30 * flap); ctx.stroke(); }
-    } else if (a.kind === 'turtle') {
-      x += d * a.t * 40; y += 30; const step = Math.sin(a.t * 5) * 5;
-      ctx.beginPath(); ctx.ellipse(x, y, 42, 24, 0, Math.PI, 0); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + d * 48, y - 6, 11, 0, TAU); ctx.fill();
-      ctx.lineWidth = 9; for (const lx of [-24, 24]) { ctx.beginPath(); ctx.moveTo(x + lx, y); ctx.lineTo(x + lx + step, y + 14); ctx.stroke(); }
-    } else if (a.kind === 'dog') {
-      y += 10; const wag = Math.sin(a.t * 18) * 0.7;
-      ctx.beginPath(); ctx.ellipse(x, y, 40, 22, 0, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + d * 40, y - 22, 17, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(x + d * 36, y - 38, 6, 12, d * 0.4, 0, TAU); ctx.fill();
-      ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x - d * 38, y - 6); ctx.lineTo(x - d * (52 + 6 * wag), y - 26 + wag * 10); ctx.stroke();
-      for (const lx of [-24, -10, 14, 28]) { ctx.beginPath(); ctx.moveTo(x + lx, y + 14); ctx.lineTo(x + lx, y + 34); ctx.stroke(); }
-      if (a.t % 1 < 0.35) glowText(ctx, 'woof!', x + d * 66, y - 50, { size: 16, font: 'Inter', weight: 700, color: '#3a1a22', blur: 0 });
-    } else if (a.kind === 'snail') {
-      x += d * a.t * 26; y += 36;
-      ctx.beginPath(); ctx.ellipse(x, y + 8, 34, 9, 0, 0, TAU); ctx.fill();
-      ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(x - d * 4, y - 10, 18, 0, TAU); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x + d * 26, y + 2); ctx.lineTo(x + d * 34, y - 18); ctx.stroke();
-      if (Math.random() < 0.3) app.particles.spawn(x - d * 30, y + 12, 0, -10, 0.8, 2, '#ffd9a0', 0, 0, 0.9, 0);
-    } else if (a.kind === 'butterfly') {
-      x += Math.sin(a.t * 2 + a.seed) * 60; y -= a.t * 70 + 40; const f = 0.4 + 0.6 * Math.abs(Math.sin(a.t * 12));
-      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + s * 18 * f, y - 8, 18 * f, 22, s * 0.4, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(x + s * 14 * f, y + 14, 12 * f, 14, -s * 0.4, 0, TAU); ctx.fill(); }
-      ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y - 22); ctx.lineTo(x, y + 22); ctx.stroke();
-    }
-    ctx.restore();
+    const S = this.size(), p = a.t / a.life, d = a.dir, u = S / 46; let x = a.x, y = a.y, s = S * Math.min(1, 0.4 + a.t * 3);
+    if (a.kind === 'rabbit') { x += d * a.t * 170 * u; y -= Math.abs(Math.sin(a.t * 7)) * 50 * u; }
+    else if (a.kind === 'bird') { x += d * a.t * 130 * u; y -= a.t * 90 * u + 20; }
+    else if (a.kind === 'turtle') x += d * a.t * 34 * u;
+    else if (a.kind === 'snail') { x += d * a.t * 22 * u; if (Math.random() < 0.25) app.particles.spawn(x - d * S * 0.8, y, 0, -10, 0.8, 2.4, '#fff3c4', 0, 0, 0.9, 0); }
+    else if (a.kind === 'dog' && isXmas()) { x += d * a.t * 150 * u; y -= Math.max(0, Math.sin(p * Math.PI)) * 120 * u; }
+    else if (a.kind === 'butterfly') { x += Math.sin(a.t * 2 + a.seed) * 60 * u; y -= a.t * 60 * u + 20; }
+    ctx.save(); ctx.globalAlpha = clamp(Math.min(a.t * 5, (1 - p) * 5)); ctx.fillStyle = INK; drawShadowAnimal(ctx, a.kind, x, y, s, a.t, d); ctx.restore();
+    if (a.kind === 'dog' && !isXmas() && a.t % 1.1 < 0.4) glowText(ctx, 'Woof!', x + d * S * 1.3, y - S * 1.35, { size: 26, weight: 900, color: '#5a2430', blur: 0 });
   }
 
   drawHud(ctx) {
-    glowText(ctx, `${this.met.size} / 6`, app.W / 2, HUD_Y + 28, { size: 26, glow: '#ffd9a0' });
-    const names = Object.keys(SPIRITS).map((k) => (this.met.has(k) ? SPIRITS[k].name : '?')).join('  ·  ');
-    glowText(ctx, names.toUpperCase(), app.W / 2, HUD_Y + 54, { size: 10, font: 'Inter', weight: 600, spacing: 2, color: 'rgba(255,255,255,0.65)', blur: 0 });
+    for (const b of this.badges) {
+      const on = this.met.has(b.kind), hot = this.cur?.pose === SPIRITS[b.kind].pose, r = b.r * (1 + b.st.hover * 0.08);
+      ctx.save(); ctx.fillStyle = on ? '#fff1cf' : 'rgba(60, 24, 40, .55)'; ctx.strokeStyle = hot || b.st.hover > 0.5 ? '#ffffff' : 'rgba(255,255,255,.55)'; ctx.lineWidth = hot ? 5 : 3; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.fill(); ctx.stroke();
+      const mid = b.kind === 'bird' ? 0.05 : b.kind === 'butterfly' ? 0.05 : b.kind === 'dog' ? (isXmas() ? 0.62 : 0.5) : b.kind === 'rabbit' ? 0.56 : 0.4, k = r * (b.kind === 'dog' && isXmas() ? 0.62 : b.kind === 'rabbit' ? 0.74 : 0.78);
+      ctx.fillStyle = on ? '#4a2036' : 'rgba(255, 240, 210, .8)'; drawShadowAnimal(ctx, b.kind, b.x - (b.kind === 'rabbit' || b.kind === 'butterfly' ? 0 : r * 0.04), b.y + k * mid, k, 1.35, 1, on ? '#fff1cf' : 'rgba(60,24,40,.9)'); ctx.restore();
+      if (app.mode !== 'camera' && app.W >= 860) drawKey(ctx, SPIRITS[b.kind].key, b.x, b.y + b.r + 18, 22);
+    }
+    if (app.W >= 860) glowText(ctx, `${this.met.size} of ${KINDS.length} met`, this.badges.length ? this.badges.at(-1).x + 84 : app.W / 2, 46, { size: 16, font: 'Inter', weight: 700, blur: 0 });
   }
 }

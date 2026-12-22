@@ -11,14 +11,16 @@
 // Mouse / touch: the pointer is your glove; ← → (A / D) move your "head"
 //         marker to dodge dark meteors.
 // ---------------------------------------------------------------------------
+import { drawComet, drawGlove } from './art.js';
+import { star } from '../fx/world.js';
 import { app } from '../core/app.js';
-import { GameBase, HUD_SUB_Y } from './base.js';
-import { glowText } from '../ui/draw.js';
+import { GameBase } from './base.js';
 import { TAU, rand, clamp, rgba, dist } from '../core/util.js';
 
 export class KeeperGame extends GameBase {
   constructor() {
     super('keeper', 'Comet Keeper');
+    this.pad = { left: ['left'], right: ['right'] }; // finger buttons (js/ui/touchpad.js)
     this.trackNeeds = 'hand';
     this.duration = 70; this.maxLives = 5;
     this.allow = { swipe: false, runes: false, faceMagic: false, chimes: false, overlays: true, scatter: false, snapshot: false, gravity: false, puff: false, tilt: false, barrier: false, doubleBlink: false };
@@ -69,6 +71,7 @@ export class KeeperGame extends GameBase {
     const inp = app.input, out = [];
     for (const h of inp.hands) if (h.present) out.push({ x: h.palmX, y: h.palmY });
     if (inp.mouseHand.present && (app.mode !== 'camera' || !out.length)) out.push({ x: inp.mouseHand.x, y: inp.mouseHand.y });
+    if (app.mode !== 'camera') for (const [id, f] of inp.fb.fingers) if (id !== inp.fb.mainId) out.push(f); // one glove per finger
     return out;
   }
 
@@ -93,7 +96,7 @@ export class KeeperGame extends GameBase {
         continue;
       }
       const near = gloves.filter((g) => dist(g.x, g.y, c.tx, c.ty) < c.r * 1.15).length;
-      const need = c.kind === 'gold' && app.mode === 'camera' && app.input.hands.filter((h) => h.present).length >= 2 ? 2 : 1;
+      const need = c.kind === 'gold' && app.mode === 'camera' && gloves.length >= 2 ? 2 : 1;
       if (near >= need) this.block(c);
       // Warm-up: the first few comets teach the ring without costing a light.
       else if (elapsed < 8) { this.breakCombo(); app.audio.miss(); app.fx.text(c.tx, c.ty - 50, 'Reach the ring!', { color: '#ffffff', size: 16, font: 'Inter', weight: 700 }); }
@@ -110,11 +113,14 @@ export class KeeperGame extends GameBase {
     if (c.kind === 'gold') app.audio.victory();
     app.particles.emit({ x: c.tx, y: c.ty, count: c.kind === 'gold' ? 70 : 40, speed: [150, 520], life: [0.5, 1.1], size: [2, 5], colors: [c.hue, '#ffffff'], raw: true });
     app.fx.shockwave(c.tx, c.ty, { color: c.hue, r1: 160, dur: 0.5, width: 4 });
-    app.fx.text(c.tx, c.ty - c.r - 10, c.kind === 'gold' ? `GOLDEN SAVE +${gain}` : `Save! +${gain}`, { color: c.hue, size: c.kind === 'gold' ? 24 : 18 });
+    app.fx.text(c.tx, c.ty - c.r - 10, c.kind === 'gold' ? `Golden save! +${gain}` : `Save! +${gain}`, { color: c.hue, size: c.kind === 'gold' ? 24 : 18 });
     app.fx.shake = 0.4;
   }
 
-  resultTitle() { return `${this.blocks} SAVES`; }
+  /** The line under the score. */
+  status() { return `${this.blocks} ${this.blocks === 1 ? 'save' : 'saves'}`; }
+
+  resultTitle() { return `${this.blocks} ${this.blocks === 1 ? 'save' : 'saves'}`; }
 
   drawBack(ctx) {
     if (this.state === 'intro') return;
@@ -131,7 +137,7 @@ export class KeeperGame extends GameBase {
     // head marker (dark meteors aim here)
     const danger = this.comets.some((c) => c.kind === 'dark' && !c.done);
     for (const h of this.headMarkers()) {
-      ctx.save(); ctx.strokeStyle = rgba(danger ? '#c9a8ff' : '#ffffff', danger ? 0.6 + 0.3 * Math.sin(t * 10) : 0.18); ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
+      ctx.save(); ctx.strokeStyle = rgba(danger ? '#e0ccff' : '#ffffff', danger ? 0.7 + 0.3 * Math.sin(t * 10) : 0.3); ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
       ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke(); ctx.restore();
     }
     // comets: target ring brightens as impact nears; comet grows from deep space
@@ -140,34 +146,22 @@ export class KeeperGame extends GameBase {
       const x = c.ox + (c.tx - c.ox) * e, y = c.oy + (c.ty - c.oy) * e, r = 6 + c.r * e;
       if (!c.done) {
         ctx.save();
-        ctx.strokeStyle = rgba(c.hue, 0.25 + p * 0.7); ctx.lineWidth = 2 + p * 3;
+        ctx.strokeStyle = rgba(c.hue, 0.25 + p * 0.7); ctx.lineWidth = 4 + p * 4;
         ctx.beginPath(); ctx.arc(c.tx, c.ty, c.r * (1.6 - p * 0.6), 0, TAU); ctx.stroke();
         if (c.kind === 'gold') { ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(c.tx, c.ty, c.r * 1.9, 0, TAU); ctx.stroke(); }
         ctx.restore();
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        // tail back toward the origin
-        const tl = ctx.createLinearGradient(x, y, c.ox, c.oy);
-        tl.addColorStop(0, rgba(c.hue, 0.6)); tl.addColorStop(1, rgba(c.hue, 0));
-        ctx.strokeStyle = tl; ctx.lineWidth = r * 0.8; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (c.ox - x) * 0.35, y + (c.oy - y) * 0.35); ctx.stroke();
-        ctx.drawImage(app.particles.spriteCanvas(c.hue), x - r * 2.2, y - r * 2.2, r * 4.4, r * 4.4);
-        ctx.restore();
-        ctx.fillStyle = c.kind === 'dark' ? '#1a0a3a' : '#ffffff';
-        ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, TAU); ctx.fill();
-        if (c.kind === 'dark') { ctx.strokeStyle = '#b48cff'; ctx.lineWidth = 2; ctx.stroke(); }
+        drawComet(ctx, x, y, r * 0.8, Math.atan2(c.ty - c.oy, c.tx - c.ox), c.kind === 'dark' ? '#5b3a9e' : c.hue);
+        if (c.kind === 'gold') { ctx.fillStyle = '#fff6cf'; star(ctx, x, y, r * 0.55, 0.5, t * 2); }
+        if (c.kind === 'dark') { ctx.strokeStyle = '#fff'; ctx.lineWidth = r * 0.16; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - r * 0.28, y - r * 0.28); ctx.lineTo(x + r * 0.28, y + r * 0.28); ctx.moveTo(x + r * 0.28, y - r * 0.28); ctx.lineTo(x - r * 0.28, y + r * 0.28); ctx.stroke(); }
       }
     }
     // gloves
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const g of this.gloves()) {
-      ctx.drawImage(app.particles.spriteCanvas(this.accent), g.x - 46, g.y - 46, 92, 92);
-      ctx.strokeStyle = rgba('#ffffff', 0.8); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g.x, g.y, 30, 0, TAU); ctx.stroke();
-    }
-    ctx.restore();
+    const list = this.gloves().sort((a, b) => a.x - b.x);
+    list.forEach((g, i) => { ctx.save(); ctx.globalAlpha = 0.7; ctx.drawImage(app.particles.spriteCanvas(this.accent), g.x - 80, g.y - 80, 160, 160); ctx.restore(); drawGlove(ctx, g.x, g.y + 10, 104, 0, list.length === 2 ? (g.x < list[1 - i].x ? -1 : 1) : list.length > 2 ? (i % 2 ? 1 : -1) : g.x < app.W / 2 ? -1 : 1); });
   }
 
   drawFront(ctx) {
-    if (this.state === 'play') glowText(ctx, `${this.blocks} saves`, app.W / 2, HUD_SUB_Y, { size: 11, font: 'Inter', weight: 700, spacing: 2, color: 'rgba(255,255,255,0.7)', blur: 0 });
+    if (this.state === 'play') this.subHud(ctx, this.status());
     super.drawFront(ctx);
   }
 }

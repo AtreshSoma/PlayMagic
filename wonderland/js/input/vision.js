@@ -10,10 +10,10 @@
 // camera data never leaves the device either way.
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
-import { MP_CDN, MP_MODELS, VisionError, withTimeout as kitTimeout, cameraErrorCode, createLandmarker, CAMERA_CONSTRAINTS } from '../shared/vision-kit.js';
+import { MP_CDN, MP_MODELS, VisionError, cameraErrorCode, CAMERA_CONSTRAINTS } from '../shared/vision-kit.js';
+import { Tracker } from '../shared/tracker.js';
 
 export { VisionError };
-const withTimeout = (p) => kitTimeout(p, undefined, 'slow', 'The hand and face helpers are taking too long to load.');
 
 const REMOTE = { lib: `${MP_CDN}/vision_bundle.mjs`, wasm: `${MP_CDN}/wasm`, hand: MP_MODELS.hand, face: MP_MODELS.face };
 
@@ -22,6 +22,8 @@ const MSG = {
   denied: 'Camera permission was declined.',
   missing: 'No camera was found.',
   busy: 'The camera is being used by another app.',
+  slow: 'The hand and face helpers are taking too long to load.',
+  offline: 'The hand and face helpers could not be loaded (offline?).',
 };
 function cameraError(err) {
   const code = cameraErrorCode(err);
@@ -43,15 +45,16 @@ async function resolveSources() {
 
 export class Vision {
   constructor(video) {
-    this.video = video;
-    this.hands = null; this.face = null;
-    this.ready = false;
+    this.video = video; this.stream = null; this.ready = false;
     this.handResult = null; this.faceResult = null;
     this.handStamp = 0; this.faceStamp = 0;
-    this.lastVideoTime = -1; this.lastTs = 0; this.lastRun = 0;
-    this.cost = 10; this.toggle = 0;
-    this.stream = null;
+    const T = this.tracker = new Tracker();
+    T.onResult = (r) => {
+      this.handResult = r.hands; this.handStamp = r.ts;
+      if (r.face) { this.faceResult = r.face; this.faceStamp = r.ts; }
+    };
   }
+  get cost() { return this.tracker.cost; }
 
   /**
    * Opens the camera first (so the mirror appears right away), then loads
@@ -78,58 +81,28 @@ export class Vision {
     onStage('mirror');
 
     const src = await srcP;
-    let mod;
-    try { mod = await withTimeout(import(/* @vite-ignore */ src.lib)); }
-    catch (e) { throw e.code === 'slow' ? e : new VisionError('offline', 'The hand and face helpers could not be loaded (offline?).'); }
-    const lib = mod.FilesetResolver ? mod : mod.default;
     onStage('models');
-
-    const fileset = await withTimeout(lib.FilesetResolver.forVisionTasks(src.wasm));
-    const make = (Task, opts) => createLandmarker(Task, fileset, opts);
     // Kid-tuned: slightly lower confidences so small hands are picked up quickly.
-    this.hands = await make(lib.HandLandmarker, {
-      baseOptions: { modelAssetPath: src.hand }, runningMode: 'VIDEO', numHands: 2,
-      minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    });
-    this.face = await make(lib.FaceLandmarker, {
-      baseOptions: { modelAssetPath: src.face }, runningMode: 'VIDEO', numFaces: 1,
-      outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
-      minFaceDetectionConfidence: 0.45, minFacePresenceConfidence: 0.45, minTrackingConfidence: 0.45,
-    });
-    this.ready = true;
+    const tasks = {
+      hands: { baseOptions: { modelAssetPath: src.hand }, runningMode: 'VIDEO', numHands: 2,
+        minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 },
+      face: { baseOptions: { modelAssetPath: src.face }, runningMode: 'VIDEO', numFaces: 1,
+        outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
+        minFaceDetectionConfidence: 0.45, minFacePresenceConfidence: 0.45, minTrackingConfidence: 0.45 },
+    };
+    try { await this.tracker.load({ lib: src.lib, wasm: src.wasm, tasks }); }
+    catch (e) { throw MSG[e.code] ? new VisionError(e.code, MSG[e.code]) : e; }
+    this.tracker.start(); this.ready = true;
   }
 
-  /**
-   * Runs inference only when the camera delivered a new frame. If inference
-   * gets expensive, the face model alternates frames with the hand model so
-   * rendering stays at 60 FPS.
-   */
-  tick(now) {
-    if (!this.ready) return;
-    const v = this.video;
-    if (v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
-    if (now - this.lastRun < Math.max(0, this.cost * 1.2 - 16)) return;
-    this.lastRun = now;
-    this.lastVideoTime = v.currentTime;
-    const ts = Math.max(now, this.lastTs + 1);
-    this.lastTs = ts;
-    const t0 = performance.now();
-    try {
-      this.toggle ^= 1;
-      const heavy = this.cost > 20;
-      if (!heavy || this.toggle) { this.handResult = this.hands.detectForVideo(v, ts); this.handStamp = ts; }
-      if (!heavy || !this.toggle) { this.faceResult = this.face.detectForVideo(v, ts); this.faceStamp = ts; }
-    } catch (e) {
-      console.warn('[Wonderland] inference error', e);
-    }
-    this.cost += (performance.now() - t0 - this.cost) * 0.1;
-  }
+  /** Only new camera frames are tracked, one at a time. */
+  tick(now) { if (this.ready) this.tracker.tick(this.video, now, { face: true, pose: false }); }
 
   stop() {
     this.ready = false;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.video) this.video.srcObject = null;
-    try { this.hands?.close(); this.face?.close(); } catch { /* ignore */ }
+    this.tracker.close();
   }
 }

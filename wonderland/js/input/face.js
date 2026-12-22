@@ -28,7 +28,7 @@ export class FaceTracker {
     this.neutral = { roll: 0, yaw: 0, pitch: 0.42 };
     this.roll = 0; this.yaw = 0; this.pitch = 0; this.steer = 0;
     this.slowNoseY = 0;
-    // shared with AETHERIA; Wonderland keeps its slightly looser kid tuning
+    // shared with PlayMagic; Wonderland keeps its slightly looser kid tuning
     this.gestures = new HeadGestures({ nodAmp: 0.07, nodWindow: 1, nodCooldown: 0.65 });
     this.headS = new Smooth2(8, 30, 1200);
     this.angleS = new Smooth1(14); this.widthS = new Smooth1(10, 160);

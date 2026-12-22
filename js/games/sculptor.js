@@ -16,6 +16,8 @@
 // Mouse: drag to launch · F black hole · H supernova · P freeze · A/D tilt ·
 // Space-Space clears · U undoes a clear.
 // ---------------------------------------------------------------------------
+import { drawBall } from './art.js';
+import { planet } from '../fx/world.js';
 import { app } from '../core/app.js';
 import { GameBase, HUD_Y } from './base.js';
 import { glowText, drawOrb } from '../ui/draw.js';
@@ -264,9 +266,9 @@ export class SculptorGame extends GameBase {
     const sr = 26 * (1 + this.star.pulse * 0.4 + Math.sin(t * 2) * 0.04);
     const g = sr * 5;
     ctx.drawImage(app.particles.spriteCanvas('#ffd36e'), s.x - g, s.y - g, g * 2, g * 2);
-    ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.arc(s.x, s.y, sr * 0.6, 0, TAU); ctx.fill();
+    drawBall(ctx, s.x, s.y, sr * 1.35, '#ffe9a8', '#ffae3d'); drawLumoFace(ctx, s.x, s.y, sr * 1.35);
     // faint orbit guides
-    ctx.strokeStyle = rgba('#ffffff', 0.04); ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba('#ffffff', 0.16); ctx.lineWidth = 2;
     for (const r of [140, 240, 340]) { ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, TAU); ctx.stroke(); }
     // trails + bodies
     ctx.lineCap = 'round';
@@ -278,10 +280,7 @@ export class SculptorGame extends GameBase {
       }
       const gg = b.r * 3;
       ctx.drawImage(app.particles.spriteCanvas(b.col), b.x - gg, b.y - gg, gg * 2, gg * 2);
-      ctx.globalCompositeOperation = 'source-over';
-      const body = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.1, b.x, b.y, b.r);
-      body.addColorStop(0, '#ffffff'); body.addColorStop(0.5, b.col); body.addColorStop(1, rgba(b.col, 0.35));
-      ctx.fillStyle = body; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; planet(ctx, b.x, b.y, b.r * 1.5, b.col, b.r > 13);
       ctx.globalCompositeOperation = 'lighter';
     }
     // forming planets
@@ -315,7 +314,14 @@ export class SculptorGame extends GameBase {
 
   drawHud(ctx) {
     const W = app.W;
-    glowText(ctx, `${this.orbits}`, W / 2, HUD_Y + 28, { size: 28, glow: this.accent });
-    glowText(ctx, `ORBITS  ·  ${this.bodies.length} BODIES${this.frozen ? '  ·  FROZEN' : ''}`, W / 2, HUD_Y + 56, { size: 10, font: 'Inter', weight: 600, spacing: 2.5, color: 'rgba(255,255,255,0.6)', blur: 0 });
+    glowText(ctx, `${this.orbits}`, W / 2, HUD_Y + 8, { size: 40, weight: 900, blur: 0 });
+    glowText(ctx, `${this.orbits === 1 ? 'orbit' : 'orbits'}   ·   ${this.bodies.length} ${this.bodies.length === 1 ? 'planet' : 'planets'}${this.frozen ? '   ·   frozen' : ''}`, W / 2, HUD_Y + 40, { size: 16, font: 'Inter', weight: 700, blur: 0 });
   }
+}
+
+/** The sun is awake: two eyes and a smile. */
+function drawLumoFace(g, x, y, r) {
+  g.save(); g.globalCompositeOperation = 'source-over'; g.fillStyle = g.strokeStyle = '#7a3d00'; g.lineWidth = r * 0.09; g.lineCap = 'round';
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(x + s * r * 0.3, y - r * 0.08, r * 0.09, r * 0.13, 0, 0, TAU); g.fill(); }
+  g.beginPath(); g.arc(x, y + r * 0.12, r * 0.26, 0.2, Math.PI - 0.2); g.stroke(); g.restore();
 }

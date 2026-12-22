@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // Hand tracking → gesture vocabulary.
 // Raw MediaPipe samples arrive ~30 Hz; poses are classified per sample with
-// hysteresis + debounce, while positions are EMA-smoothed every render frame
-// so motion stays fluid at 60 FPS.
+// hysteresis + debounce; positions go through HandFilter (handfilter.js), which
+// also fills in the frames between samples so motion stays fluid at 60 FPS.
 //   pinch     thumb tip ↔ index tip, normalised by hand size
 //   open      all four fingers extended
 //   pointing  index extended, middle + ring folded (rune casting pose)
@@ -14,8 +14,9 @@
 // ---------------------------------------------------------------------------
 import { app } from '../core/app.js';
 import { mapper } from './mapper.js';
-import { Smooth2, OneEuro2, alphaFor, clamp, angleWrap } from '../core/util.js';
+import { HandFilter } from './handfilter.js';
 import { TUNE } from './tuning.js';
+import { Smooth2, alphaFor, clamp, angleWrap } from '../core/util.js';
 
 const TIP = [4, 8, 12, 16, 20];
 const PIP = [3, 6, 10, 14, 18];
@@ -32,8 +33,8 @@ export function makeHand(label, source = 'camera') {
     rawCursor: { x: 0, y: 0 }, rawPalm: { x: 0, y: 0 },
     scale: 80, lastSample: 0, lostT: 1,
     poseT: { open: 0, point: 0, fist: 0, peace: 0, thumb: 0, unpinch: 0 },
-    smooth: source === 'camera' ? new OneEuro2(1.0, 0.02) : new Smooth2(0.085, 0.022, 1600), // camera cursor: One-Euro (steady at rest, low lag in motion)
-    palmSmooth: new Smooth2(0.06, 0.02, 1600),
+    smooth: source === 'camera' ? new HandFilter() : new Smooth2(0.085, 0.022, 1600),
+    palmSmooth: new HandFilter({ rest: 1.6 }),
     fresh: true,
   };
 }
@@ -54,16 +55,39 @@ export class HandTracker {
   update(result, stamp, dt, t, events) {
     if (!result || stamp === this.lastStamp) return;
     this.lastStamp = stamp;
-    const seen = { Left: false, Right: false };
-    const n = result.landmarks?.length || 0;
-    for (let i = 0; i < n; i++) {
-      const cat = (result.handednesses || result.handedness)?.[i]?.[0];
-      let label = cat?.categoryName === 'Left' ? 'Left' : 'Right';
-      if (seen[label]) label = label === 'Left' ? 'Right' : 'Left';
-      seen[label] = true;
-      this._ingest(this.hands[label], result.landmarks[i], t, events);
+    const n = result.landmarks?.length || 0, seen = { Left: false, Right: false };
+    for (const i of this._match(result, n)) {
+      seen[i.label] = true;
+      this._ingest(this.hands[i.label], result.landmarks[i.i], t, events);
     }
     for (const k of ['Left', 'Right']) if (!seen[k]) this.hands[k].lostT += 0.034;
+  }
+
+  /**
+   * Which tracked hand is each detection? A hand already on screen keeps its identity by position:
+   * MediaPipe's left / right guess can flip mid-movement, and that used to drop a held pinch.
+   * With two players in view, only the two hands already tracked (or the first two seen) are used.
+   */
+  _match(result, n) {
+    const out = [], left = [], free = new Set(['Left', 'Right']), p = { x: 0, y: 0 }, pairs = [];
+    for (let i = 0; i < n; i++) {
+      left.push(i);
+      const L = result.landmarks[i]; mapper.toScreen((L[0].x + L[9].x) / 2, (L[0].y + L[9].y) / 2, p);
+      for (const k of free) {
+        const h = this.hands[k]; if (!h.present) continue;
+        const d = Math.hypot((h.raw[0].x + h.raw[9].x) / 2 - p.x, (h.raw[0].y + h.raw[9].y) / 2 - p.y);
+        if (d < Math.max(app.W, app.H) * TUNE.sameHand) pairs.push({ i, label: k, d });
+      }
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    for (const q of pairs) if (free.has(q.label) && left.includes(q.i)) { out.push(q); free.delete(q.label); left.splice(left.indexOf(q.i), 1); }
+    for (const i of left) {
+      if (!free.size) break;
+      const says = (result.handednesses || result.handedness)?.[i]?.[0]?.categoryName === 'Left' ? 'Left' : 'Right';
+      const label = free.has(says) ? says : [...free][0];
+      out.push({ i, label }); free.delete(label);
+    }
+    return out;
   }
 
   _ingest(h, L, t, events) {
@@ -137,6 +161,8 @@ export class HandTracker {
       h.angle = h.rawAngle;
       for (let i = 0; i < 21; i++) { h.pts[i].x = h.raw[i].x; h.pts[i].y = h.raw[i].y; }
     }
+    h.smooth.sample(h.rawCursor.x, h.rawCursor.y, t);
+    h.palmSmooth.sample(h.rawPalm.x, h.rawPalm.y, t);
 
     if (h.pinch && !wasPinch)
       events.push({ type: 'pinchStart', hand: h.label, x: h.smooth.x, y: h.smooth.y, primary: h.primary });
@@ -156,8 +182,8 @@ export class HandTracker {
         h.pts[i].x += (h.raw[i].x - h.pts[i].x) * a;
         h.pts[i].y += (h.raw[i].y - h.pts[i].y) * a;
       }
-      h.smooth.update(h.rawCursor.x, h.rawCursor.y, dt);
-      h.palmSmooth.update(h.rawPalm.x, h.rawPalm.y, dt);
+      h.smooth.frame(t, dt);
+      h.palmSmooth.frame(t, dt);
       h.x = h.smooth.x; h.y = h.smooth.y; h.vx = h.smooth.vx; h.vy = h.smooth.vy;
       h.speed = Math.hypot(h.vx, h.vy);
       h.palmX = h.palmSmooth.x; h.palmY = h.palmSmooth.y;
